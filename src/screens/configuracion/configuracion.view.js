@@ -1,0 +1,89 @@
+import { escapeHtml } from '../../core/formatters.js';
+
+function renderTiposCard(tipos) {
+  const rows = tipos.length
+    ? tipos
+        .map((t) => {
+          const isActive = String(t.Activo || 'SI').toUpperCase() !== 'NO' && String(t.Activo).toLowerCase() !== 'false';
+          return `
+            <tr>
+              <td><code>${escapeHtml(t.ID_Tipo)}</code></td>
+              <td><strong>${escapeHtml(t.Nombre_Tipo)}</strong></td>
+              <td>
+                <span class="badge ${isActive ? 'badge--aire' : 'badge--fuera'}">${isActive ? 'Activo' : 'Inactivo'}</span>
+              </td>
+              <td class="config-row-actions">
+                <button type="button" class="btn btn-secondary btn-sm" data-edit-tipo="${escapeHtml(t.ID_Tipo)}">Editar</button>
+                <button type="button" class="btn btn-danger btn-sm" data-del-tipo="${escapeHtml(t.ID_Tipo)}">Eliminar</button>
+              </td>
+            </tr>
+          `;
+        })
+        .join('')
+    : '<tr><td colspan="4" class="form-hint">No hay tipos de programa configurados.</td></tr>';
+
+  return `
+    <section class="card">
+      <div class="card-header">
+        <div>
+          <h2 class="card-title">Tipos de Programa</h2>
+          <p class="form-hint">Catálogo dinámico para <code>CONFIG_TIPOS_PROGRAMA</code></p>
+        </div>
+        <button type="button" class="btn btn-primary btn-sm" id="btn-new-tipo">+ Nuevo Tipo</button>
+      </div>
+      <div class="table-wrap">
+        <table class="table">
+          <thead><tr><th>ID</th><th>Nombre</th><th>Estado</th><th></th></tr></thead>
+          <tbody>${rows}</tbody>
+        </table>
+      </div>
+    </section>
+  `;
+}
+
+function renderCatalogoCard(catalogo) {
+  const rows = catalogo.length
+    ? catalogo
+        .map((c, idx) => {
+          const key = `${c.Decanato}||${c.Carrera}`;
+          return `
+            <tr>
+              <td>${escapeHtml(c.Decanato)}</td>
+              <td><strong>${escapeHtml(c.Carrera)}</strong></td>
+              <td class="config-row-actions">
+                <button type="button" class="btn btn-secondary btn-sm" data-edit-cat="${idx}">Editar</button>
+                <button type="button" class="btn btn-danger btn-sm" data-del-cat="${escapeHtml(key)}">Eliminar</button>
+              </td>
+            </tr>
+          `;
+        })
+        .join('')
+    : '<tr><td colspan="3" class="form-hint">No hay carreras registradas en el catálogo académico.</td></tr>';
+
+  return `
+    <section class="card">
+      <div class="card-header">
+        <div>
+          <h2 class="card-title">Catálogo Académico</h2>
+          <p class="form-hint">Decanatos y carreras para cascada de Talentos (<code>CATALOGO_ACADEMICO</code>)</p>
+        </div>
+        <button type="button" class="btn btn-primary btn-sm" id="btn-new-cat">+ Nueva Carrera</button>
+      </div>
+      <div class="table-wrap">
+        <table class="table">
+          <thead><tr><th>Decanato</th><th>Carrera</th><th></th></tr></thead>
+          <tbody>${rows}</tbody>
+        </table>
+      </div>
+    </section>
+  `;
+}
+
+export function renderConfiguracionView(container, tipos, catalogo) {
+  container.innerHTML = `
+    <div class="config-grid">
+      ${renderTiposCard(tipos)}
+      ${renderCatalogoCard(catalogo)}
+    </div>
+  `;
+}

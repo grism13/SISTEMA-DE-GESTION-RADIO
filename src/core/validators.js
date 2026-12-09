@@ -1,0 +1,193 @@
+import {
+  CATEGORIAS_PROGRAMA,
+  DIAS_SEMANA,
+  ESTADOS_CAMPANA,
+  ESTATUS_PROGRAMA,
+  TIPOS_TALENTO,
+  normalizeTime12h,
+} from './formatters.js';
+
+export function normalizePhoneVE(raw) {
+  const digits = String(raw || '').replace(/[^\d+]/g, '');
+  if (!digits) return '';
+  if (digits.startsWith('+58')) {
+    const local = digits.slice(3).replace(/\D/g, '');
+    return local.length === 10 ? `+58 ${local.slice(0, 3)}-${local.slice(3)}` : digits;
+  }
+  if (digits.startsWith('58') && digits.length === 12) {
+    const local = digits.slice(2);
+    return `+58 ${local.slice(0, 3)}-${local.slice(3)}`;
+  }
+  if (digits.startsWith('0') && digits.length === 11) {
+    const local = digits.slice(1);
+    return `+58 ${local.slice(0, 3)}-${local.slice(3)}`;
+  }
+  return String(raw || '').trim();
+}
+
+export function isValidPhoneVE(raw) {
+  const normalized = normalizePhoneVE(raw);
+  return /^\+58\s\d{3}-\d{7}$/.test(normalized);
+}
+
+export function isValidEmail(raw) {
+  const text = String(raw || '').trim();
+  if (!text) return true;
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(text);
+}
+
+export function sanitizeTalentoByTipo(record) {
+  const tipo = String(record?.Tipo_Talento || '').trim();
+  const base = {
+    ...record,
+    Nombre_Completo: String(record?.Nombre_Completo || '').trim(),
+    Tipo_Talento: tipo,
+    Correo_Electronico: String(record?.Correo_Electronico || '').trim(),
+    Telefono: normalizePhoneVE(record?.Telefono),
+  };
+
+  if (tipo === 'Estudiante') {
+    return { ...base, Area_Grado: '' };
+  }
+  if (tipo === 'Invitado') {
+    return { ...base, Decanato: '', Carrera: '', Area_Grado: '' };
+  }
+  return {
+    ...base,
+    Decanato: String(record?.Decanato || '').trim(),
+    Carrera: String(record?.Carrera || '').trim(),
+    Area_Grado: String(record?.Area_Grado || '').trim(),
+  };
+}
+
+export function validateTalento(record) {
+  const clean = sanitizeTalentoByTipo(record);
+  const errors = {};
+
+  if (!clean.Nombre_Completo) errors.Nombre_Completo = 'El nombre completo es obligatorio.';
+  if (!TIPOS_TALENTO.includes(clean.Tipo_Talento)) {
+    errors.Tipo_Talento = 'Selecciona un tipo de talento válido.';
+  }
+  if (!isValidPhoneVE(clean.Telefono)) {
+    errors.Telefono = 'Ingresa un teléfono válido con código +58 (ej. +58 412-1234567).';
+  }
+  if (!isValidEmail(clean.Correo_Electronico)) {
+    errors.Correo_Electronico = 'El correo electrónico no tiene un formato válido.';
+  }
+
+  if (clean.Tipo_Talento === 'Estudiante' || clean.Tipo_Talento === 'Profesor') {
+    if (!clean.Decanato) errors.Decanato = 'El decanato es obligatorio.';
+    if (!clean.Carrera) errors.Carrera = 'La carrera es obligatoria.';
+  }
+  if (clean.Tipo_Talento === 'Profesor' && !clean.Area_Grado) {
+    errors.Area_Grado = 'El área o grado académico es obligatorio para profesores.';
+  }
+
+  return { valid: Object.keys(errors).length === 0, errors, sanitized: clean };
+}
+
+export function validatePrograma(record) {
+  const errors = {};
+  const estatus = String(record?.Estatus || '').trim();
+  const categoria = String(record?.Categoria || '').trim();
+
+  if (!String(record?.Nombre_Programa || '').trim()) {
+    errors.Nombre_Programa = 'El nombre del programa es obligatorio.';
+  }
+  if (!ESTATUS_PROGRAMA.includes(estatus)) {
+    errors.Estatus = 'Selecciona un estatus válido.';
+  }
+  if (categoria && !CATEGORIAS_PROGRAMA.includes(categoria)) {
+    errors.Categoria = 'Selecciona una categoría válida.';
+  }
+
+  if (categoria === 'Programación Especial') {
+    if (!record?.Fecha_Inicio) errors.Fecha_Inicio = 'Indica la fecha de inicio.';
+    if (!record?.Fecha_Limite) errors.Fecha_Limite = 'Indica la fecha límite.';
+    if (record?.Fecha_Inicio && record?.Fecha_Limite && record.Fecha_Limite < record.Fecha_Inicio) {
+      errors.Fecha_Limite = 'La fecha límite debe ser igual o posterior a la fecha de inicio.';
+    }
+  }
+
+  for (const field of ['Pub_Historia', 'Pub_Feed', 'Pub_Video_Promo']) {
+    const val = String(record?.[field] || 'Pendiente').trim();
+    if (!ESTADOS_CAMPANA.includes(val)) {
+      errors[field] = 'Estado de campaña inválido.';
+    }
+  }
+
+  return { valid: Object.keys(errors).length === 0, errors };
+}
+
+export function validateHorario(record, existingHorarios = []) {
+  const errors = {};
+  const dia = String(record?.Dia_Semana || '').trim();
+  const hora = normalizeTime12h(record?.Hora_Emision);
+
+  if (!String(record?.ID_Programa || '').trim()) {
+    errors.ID_Programa = 'Selecciona un programa.';
+  }
+  if (!DIAS_SEMANA.includes(dia)) {
+    errors.Dia_Semana = 'Selecciona un día válido.';
+  }
+  if (!hora) {
+    errors.Hora_Emision = 'Formato de hora inválido (usa hh:mm AM/PM).';
+  }
+
+  const collision = existingHorarios.find(
+    (item) =>
+      item.ID_Horario !== record?.ID_Horario &&
+      item.Dia_Semana === dia &&
+      normalizeTime12h(item.Hora_Emision) === hora
+  );
+
+  return {
+    valid: Object.keys(errors).length === 0,
+    errors,
+    collision: collision || null,
+    normalizedHora: hora,
+  };
+}
+
+export function findScheduleCollisions(horarios = []) {
+  const buckets = new Map();
+  for (const row of horarios) {
+    const key = `${row.Dia_Semana}__${normalizeTime12h(row.Hora_Emision)}`;
+    if (!buckets.has(key)) buckets.set(key, []);
+    buckets.get(key).push(row.ID_Horario);
+  }
+
+  const collidedIds = new Set();
+  for (const ids of buckets.values()) {
+    if (ids.length > 1) {
+      ids.forEach((id) => collidedIds.add(id));
+    }
+  }
+  return collidedIds;
+}
+
+export function validateConnectionConfig(cfg) {
+  if (!cfg || cfg.mode === 'unconfigured') {
+    return { valid: true, errors: {} };
+  }
+  const errors = {};
+  if (cfg.mode === 'gas-bridge') {
+    const url = String(cfg.bridgeUrl || '').trim();
+    if (!/^https:\/\/script\.google\.com\/.*\/exec/i.test(url)) {
+      errors.bridgeUrl = 'Debe ser una URL HTTPS válida de Google Apps Script terminada en /exec.';
+    }
+  }
+  if (cfg.mode === 'csv') {
+    const urls = [
+      ...(cfg.primaryUrl ? [cfg.primaryUrl] : []),
+      ...Object.values(cfg.csvUrls || {}),
+    ].filter((u) => String(u || '').trim());
+
+    if (urls.length === 0) {
+      errors.csv = 'Pega una URL de Apps Script (/exec) o una URL CSV publicada (output=csv).';
+    } else if (urls.some((u) => !/output=csv/i.test(u))) {
+      errors.csv = 'Las URLs de prueba deben contener output=csv.';
+    }
+  }
+  return { valid: Object.keys(errors).length === 0, errors };
+}

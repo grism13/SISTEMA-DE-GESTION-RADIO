@@ -1,0 +1,4081 @@
+<script>
+(function () {
+'use strict';
+
+/* --- src/core/api.js --- */
+const CONNECTION_KEY = 'unimar_radio_connection_v1';
+const CSV_OVERLAY_KEY = 'unimar_radio_csv_overlay_v1';
+const SCHEMA_ENTITIES = [
+  'PROGRAMAS',
+  'TALENTOS',
+  'HORARIOS',
+  'CATALOGO_ACADEMICO',
+  'CONFIG_TIPOS_PROGRAMA',
+];
+function createEmptyDataset() {
+  return {
+    PROGRAMAS: [],
+    TALENTOS: [],
+    HORARIOS: [],
+    CATALOGO_ACADEMICO: [],
+    CONFIG_TIPOS_PROGRAMA: [],
+  };
+}
+
+function isNativeGasEnvironment() {
+  return (
+    typeof window !== 'undefined' &&
+    typeof window.google !== 'undefined' &&
+    Boolean(window.google?.script?.run)
+  );
+}
+function getConnectionConfig() {
+  if (isNativeGasEnvironment()) {
+    return { mode: 'gas-native', bridgeUrl: '', bridgeToken: '', primaryUrl: '', csvUrls: {} };
+  }
+  try {
+    const raw = localStorage.getItem(CONNECTION_KEY);
+    if (!raw) return { mode: 'unconfigured', bridgeUrl: '', bridgeToken: '', primaryUrl: '', csvUrls: {} };
+    const parsed = JSON.parse(raw);
+    return {
+      mode: parsed.mode || 'unconfigured',
+      bridgeUrl: parsed.bridgeUrl || '',
+      bridgeToken: parsed.bridgeToken || '',
+      primaryUrl: parsed.primaryUrl || parsed.bridgeUrl || '',
+      csvUrls: parsed.csvUrls || {},
+    };
+  } catch {
+    return { mode: 'unconfigured', bridgeUrl: '', bridgeToken: '', primaryUrl: '', csvUrls: {} };
+  }
+}
+function saveConnectionConfig(config) {
+  const payload = {
+    mode: config.mode || 'unconfigured',
+    bridgeUrl: String(config.bridgeUrl || '').trim(),
+    bridgeToken: String(config.bridgeToken || '').trim(),
+    primaryUrl: String(config.primaryUrl || '').trim(),
+    csvUrls: config.csvUrls || {},
+  };
+  localStorage.setItem(CONNECTION_KEY, JSON.stringify(payload));
+  if (payload.mode !== 'csv') {
+    localStorage.removeItem(CSV_OVERLAY_KEY);
+  }
+  return payload;
+}
+function clearConnectionConfig() {
+  localStorage.removeItem(CONNECTION_KEY);
+  localStorage.removeItem(CSV_OVERLAY_KEY);
+  return getConnectionConfig();
+}
+function resetLocalOverlay() {
+  localStorage.removeItem(CSV_OVERLAY_KEY);
+}
+
+function runGasNative(methodName, ...args) {
+  return new Promise((resolve, reject) => {
+    window.google.script.run
+      .withSuccessHandler(resolve)
+      .withFailureHandler((err) => reject(new Error(err?.message || String(err))))
+      [methodName](...args);
+  });
+}
+
+async function fetchGasBridge(url, action, payload = null, token = '') {
+  if (!payload && action === 'getInitialData') {
+    const separator = url.includes('?') ? '&' : '?';
+    const tokenParam = token ? `&token=${encodeURIComponent(token)}` : '';
+    const res = await fetch(`${url}${separator}action=getInitialData${tokenParam}`, { method: 'GET' });
+    if (!res.ok) throw new Error(`Error HTTP ${res.status} al leer GAS.`);
+    return parseBridgeJson(res);
+  }
+
+  const body = token ? { action, payload, token } : { action, payload };
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) throw new Error(`Error HTTP ${res.status} en puente GAS.`);
+  return parseBridgeJson(res);
+}
+
+async function parseBridgeJson(res) {
+  const data = await res.json();
+  if (data && data.ok === false) {
+    throw new Error(data.error || 'Error reportado por el backend GAS.');
+  }
+  return data?.data !== undefined ? data.data : data;
+}
+function parseCsvText(csvText) {
+  const rows = [];
+  let row = [];
+  let cell = '';
+  let inQuotes = false;
+  const text = String(csvText || '').replace(/^\uFEFF/, '');
+
+  for (let i = 0; i < text.length; i += 1) {
+    const ch = text[i];
+    const next = text[i + 1];
+
+    if (inQuotes) {
+      if (ch === '"' && next === '"') {
+        cell += '"';
+        i += 1;
+      } else if (ch === '"') {
+        inQuotes = false;
+      } else {
+        cell += ch;
+      }
+      continue;
+    }
+
+    if (ch === '"') {
+      inQuotes = true;
+    } else if (ch === ',') {
+      row.push(cell.trim());
+      cell = '';
+    } else if (ch === '\r' || ch === '\n') {
+      if (ch === '\r' && next === '\n') i += 1;
+      row.push(cell.trim());
+      if (row.some((v) => v !== '')) rows.push(row);
+      row = [];
+      cell = '';
+    } else {
+      cell += ch;
+    }
+  }
+
+  if (cell !== '' || row.length > 0) {
+    row.push(cell.trim());
+    if (row.some((v) => v !== '')) rows.push(row);
+  }
+
+  if (rows.length === 0) return [];
+  const headers = rows[0].map((h) => h.trim());
+  return rows.slice(1).map((values) => {
+    const obj = {};
+    headers.forEach((header, idx) => {
+      if (header) obj[header] = values[idx] !== undefined ? values[idx] : '';
+    });
+    return obj;
+  });
+}
+
+function detectEntityFromHeaders(rows) {
+  const sample = rows[0] || {};
+  const keys = Object.keys(sample);
+  if (keys.includes('ID_Talento') || keys.includes('Nombre_Completo')) return 'TALENTOS';
+  if (keys.includes('ID_Horario') || (keys.includes('Dia_Semana') && keys.includes('Hora_Emision') && !keys.includes('Nombre_Programa'))) {
+    return 'HORARIOS';
+  }
+  if (keys.includes('Dia_Semana') && keys.includes('Hora_Emision') && keys.includes('Nombre_Programa')) {
+    return 'PARRILLA_UNIFICADA';
+  }
+  if (keys.includes('ID_Programa') || keys.includes('Nombre_Programa')) return 'PROGRAMAS';
+  if (keys.includes('Decanato') && keys.includes('Carrera')) return 'CATALOGO_ACADEMICO';
+  if (keys.includes('ID_Tipo') || keys.includes('Nombre_Tipo')) return 'CONFIG_TIPOS_PROGRAMA';
+  return null;
+}
+
+function hydrateUnifiedCsvRows(dataset, rows) {
+  const progByName = new Map();
+  let progSeq = dataset.PROGRAMAS.length;
+  let horSeq = dataset.HORARIOS.length;
+
+  rows.forEach((row) => {
+    const name = String(row.Nombre_Programa || '').trim();
+    if (!name) return;
+    let idProg = String(row.ID_Programa || '').trim();
+
+    if (!progByName.has(name)) {
+      if (!idProg) {
+        progSeq += 1;
+        idProg = `PROG-${String(progSeq).padStart(3, '0')}`;
+      }
+      const prog = {
+        ID_Programa: idProg,
+        Nombre_Programa: name,
+        Descripcion: row.Descripcion || '',
+        Locutores: row.Locutores || '',
+        Estatus: row.Estatus || 'Al aire',
+        Imagen_Portada: row.Imagen_Portada || '',
+      };
+      progByName.set(name, prog);
+      dataset.PROGRAMAS.push(prog);
+    } else {
+      idProg = progByName.get(name).ID_Programa;
+    }
+
+    if (row.Dia_Semana && row.Hora_Emision) {
+      horSeq += 1;
+      dataset.HORARIOS.push({
+        ID_Horario: row.ID_Horario || `HOR-${String(horSeq).padStart(3, '0')}`,
+        ID_Programa: idProg,
+        Dia_Semana: row.Dia_Semana,
+        Hora_Emision: row.Hora_Emision,
+      });
+    }
+  });
+}
+
+function normalizeProgramaCsvRows(rows) {
+  return rows.map((row, idx) => ({
+    ...row,
+    ID_Programa: row.ID_Programa || `PROG-${String(idx + 1).padStart(3, '0')}`,
+    Estatus: row.Estatus || 'Al aire',
+  }));
+}
+
+async function loadCsvDataset(cfg) {
+  const cachedRaw = localStorage.getItem(CSV_OVERLAY_KEY);
+  if (cachedRaw) {
+    return { dataset: JSON.parse(cachedRaw), isLocalOverlay: true };
+  }
+
+  const dataset = createEmptyDataset();
+  const entries = Object.entries(cfg.csvUrls || {}).filter(([, url]) => String(url || '').trim());
+  if (entries.length === 0 && cfg.primaryUrl) {
+    entries.push(['SINGLE', cfg.primaryUrl]);
+  }
+
+  await Promise.all(
+    entries.map(async ([slot, url]) => {
+      const res = await fetch(url.trim());
+      if (!res.ok) throw new Error(`No se pudo descargar CSV (${slot}): HTTP ${res.status}`);
+      const text = await res.text();
+      const parsed = parseCsvText(text);
+      const detected = SCHEMA_ENTITIES.includes(slot) ? slot : detectEntityFromHeaders(parsed);
+
+      if (detected === 'PARRILLA_UNIFICADA') {
+        hydrateUnifiedCsvRows(dataset, parsed);
+      } else if (detected === 'PROGRAMAS') {
+        dataset.PROGRAMAS = normalizeProgramaCsvRows(parsed);
+      } else if (detected && dataset[detected]) {
+        dataset[detected] = parsed;
+      }
+    })
+  );
+
+  localStorage.setItem(CSV_OVERLAY_KEY, JSON.stringify(dataset));
+  return { dataset, isLocalOverlay: true };
+}
+
+function getIdKey(entity) {
+  const map = {
+    PROGRAMAS: 'ID_Programa',
+    TALENTOS: 'ID_Talento',
+    HORARIOS: 'ID_Horario',
+    CONFIG_TIPOS_PROGRAMA: 'ID_Tipo',
+    CATALOGO_ACADEMICO: '_rowKey',
+  };
+  return map[entity] || 'id';
+}
+
+function mutateCsvOverlay(action, entity, payload) {
+  const raw = localStorage.getItem(CSV_OVERLAY_KEY);
+  const dataset = raw ? JSON.parse(raw) : createEmptyDataset();
+  const list = dataset[entity] || [];
+  const idField = getIdKey(entity);
+
+  if (action === 'save') {
+    const idVal = payload[idField];
+    const index = list.findIndex((item) => item[idField] === idVal && idVal);
+    if (index >= 0) list[index] = { ...list[index], ...payload };
+    else list.push(payload);
+    dataset[entity] = list;
+  } else if (action === 'delete') {
+    dataset[entity] = list.filter((item) => item[idField] !== payload.id);
+    if (entity === 'PROGRAMAS') {
+      dataset.HORARIOS = (dataset.HORARIOS || []).filter((h) => h.ID_Programa !== payload.id);
+    }
+  }
+
+  localStorage.setItem(CSV_OVERLAY_KEY, JSON.stringify(dataset));
+  return { dataset, saved: payload };
+}
+async function getInitialData() {
+  const cfg = getConnectionConfig();
+
+  if (cfg.mode === 'gas-native') {
+    const data = await runGasNative('getInitialData');
+    return { connected: true, mode: 'gas-native', isLocalOverlay: false, data };
+  }
+  if (cfg.mode === 'gas-bridge') {
+    const data = await fetchGasBridge(cfg.bridgeUrl, 'getInitialData', null, cfg.bridgeToken);
+    return { connected: true, mode: 'gas-bridge', isLocalOverlay: false, data };
+  }
+  if (cfg.mode === 'csv') {
+    const { dataset, isLocalOverlay } = await loadCsvDataset(cfg);
+    return { connected: true, mode: 'csv', isLocalOverlay, data: dataset };
+  }
+
+  return {
+    connected: false,
+    mode: 'unconfigured',
+    isLocalOverlay: false,
+    data: createEmptyDataset(),
+  };
+}
+async function saveRecord(entity, record) {
+  const cfg = getConnectionConfig();
+  if (cfg.mode === 'gas-native') return runGasNative('saveRecord', entity, record);
+  if (cfg.mode === 'gas-bridge') return fetchGasBridge(cfg.bridgeUrl, 'saveRecord', { entity, record }, cfg.bridgeToken);
+  if (cfg.mode === 'csv') return mutateCsvOverlay('save', entity, record).saved;
+  throw new Error('No hay una fuente de datos conectada.');
+}
+async function deleteRecord(entity, id) {
+  const cfg = getConnectionConfig();
+  if (cfg.mode === 'gas-native') return runGasNative('deleteRecord', entity, id);
+  if (cfg.mode === 'gas-bridge') return fetchGasBridge(cfg.bridgeUrl, 'deleteRecord', { entity, id }, cfg.bridgeToken);
+  if (cfg.mode === 'csv') return mutateCsvOverlay('delete', entity, { id });
+  throw new Error('No hay una fuente de datos conectada.');
+}
+async function uploadCover(filePayload) {
+  const cfg = getConnectionConfig();
+  if (cfg.mode === 'gas-native') return runGasNative('uploadCover', filePayload);
+  if (cfg.mode === 'gas-bridge') return fetchGasBridge(cfg.bridgeUrl, 'uploadCover', filePayload, cfg.bridgeToken);
+  if (cfg.mode === 'csv') {
+    return { url: filePayload.dataUrl, fileId: 'local-preview' };
+  }
+  throw new Error('No hay una fuente de datos conectada.');
+}
+
+
+/* --- src/core/formatters.js --- */
+const DIAS_SEMANA = Object.freeze([
+  'Lunes',
+  'Martes',
+  'Miércoles',
+  'Jueves',
+  'Viernes',
+  'Sábado',
+  'Domingo',
+]);
+const ESTATUS_PROGRAMA = Object.freeze([
+  'Al aire',
+  'En proceso',
+  'Pendientes',
+  'Salió del aire',
+]);
+const CATEGORIAS_PROGRAMA = Object.freeze([
+  'Diario / Rotativo',
+  'Programación Especial',
+]);
+const ESTADOS_CAMPANA = Object.freeze([
+  'Pendiente',
+  'En proceso',
+  'Publicado',
+]);
+const TIPOS_TALENTO = Object.freeze([
+  'Estudiante',
+  'Profesor',
+  'Invitado',
+]);
+
+const HTML_ESCAPE_MAP = {
+  '&': '&amp;',
+  '<': '&lt;',
+  '>': '&gt;',
+  '"': '&quot;',
+  "'": '&#39;',
+};
+function escapeHtml(value) {
+  if (value === null || value === undefined) return '';
+  return String(value).replace(/[&<>"']/g, (ch) => HTML_ESCAPE_MAP[ch]);
+}
+function parseEnumList(raw) {
+  if (Array.isArray(raw)) {
+    return raw.map((item) => String(item).trim()).filter(Boolean);
+  }
+  if (!raw) return [];
+  return String(raw)
+    .split(',')
+    .map((item) => item.trim())
+    .filter(Boolean);
+}
+function joinEnumList(items) {
+  const unique = [];
+  const seen = new Set();
+  for (const item of items || []) {
+    const clean = String(item || '').trim();
+    if (clean && !seen.has(clean)) {
+      seen.add(clean);
+      unique.push(clean);
+    }
+  }
+  return unique.join(', ');
+}
+function normalizeTime12h(raw) {
+  const text = String(raw || '').trim().toUpperCase();
+  if (!text) return '';
+
+  const match12 = text.match(/^(\d{1,2}):(\d{2})\s*(AM|PM)$/);
+  if (match12) {
+    const hour = Number(match12[1]);
+    const min = Number(match12[2]);
+    if (hour < 1 || hour > 12 || min < 0 || min > 59) return '';
+    return `${String(hour).padStart(2, '0')}:${String(min).padStart(2, '0')} ${match12[3]}`;
+  }
+
+  const match24 = text.match(/^(\d{1,2}):(\d{2})$/);
+  if (match24) {
+    const hour24 = Number(match24[1]);
+    const min = Number(match24[2]);
+    if (hour24 < 0 || hour24 > 23 || min < 0 || min > 59) return '';
+    const period = hour24 >= 12 ? 'PM' : 'AM';
+    const hour12 = hour24 % 12 === 0 ? 12 : hour24 % 12;
+    return `${String(hour12).padStart(2, '0')}:${String(min).padStart(2, '0')} ${period}`;
+  }
+
+  return '';
+}
+function timeToMinutes(timeStr) {
+  const normalized = normalizeTime12h(timeStr);
+  if (!normalized) return Number.MAX_SAFE_INTEGER;
+  const match = normalized.match(/^(\d{2}):(\d{2})\s(AM|PM)$/);
+  if (!match) return Number.MAX_SAFE_INTEGER;
+  let hour = Number(match[1]);
+  const min = Number(match[2]);
+  const period = match[3];
+  if (period === 'AM' && hour === 12) hour = 0;
+  if (period === 'PM' && hour !== 12) hour += 12;
+  return hour * 60 + min;
+}
+function generateNextId(prefix, rows, idField) {
+  let maxNum = 0;
+  const regex = new RegExp(`^${prefix}-(\\d+)$`, 'i');
+  for (const row of rows || []) {
+    const match = String(row?.[idField] || '').trim().match(regex);
+    if (match) {
+      const num = Number(match[1]);
+      if (num > maxNum) maxNum = num;
+    }
+  }
+  return `${prefix}-${String(maxNum + 1).padStart(3, '0')}`;
+}
+function formatDateShort(value) {
+  if (!value) return '—';
+  const match = String(value).trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (match) return `${match[3]}/${match[2]}/${match[1]}`;
+  return String(value);
+}
+function getTodayDayName() {
+  const jsDay = new Date().getDay();
+  const map = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
+  return map[jsDay] || 'Lunes';
+}
+function getStatusBadgeClass(status) {
+  switch (status) {
+    case 'Al aire':
+      return 'badge--aire';
+    case 'En proceso':
+      return 'badge--proceso';
+    case 'Pendientes':
+      return 'badge--pendiente';
+    case 'Salió del aire':
+      return 'badge--fuera';
+    default:
+      return 'badge--info';
+  }
+}
+
+
+/* --- src/core/validators.js --- */
+function normalizePhoneVE(raw) {
+  const digits = String(raw || '').replace(/[^\d+]/g, '');
+  if (!digits) return '';
+  if (digits.startsWith('+58')) {
+    const local = digits.slice(3).replace(/\D/g, '');
+    return local.length === 10 ? `+58 ${local.slice(0, 3)}-${local.slice(3)}` : digits;
+  }
+  if (digits.startsWith('58') && digits.length === 12) {
+    const local = digits.slice(2);
+    return `+58 ${local.slice(0, 3)}-${local.slice(3)}`;
+  }
+  if (digits.startsWith('0') && digits.length === 11) {
+    const local = digits.slice(1);
+    return `+58 ${local.slice(0, 3)}-${local.slice(3)}`;
+  }
+  return String(raw || '').trim();
+}
+function isValidPhoneVE(raw) {
+  const normalized = normalizePhoneVE(raw);
+  return /^\+58\s\d{3}-\d{7}$/.test(normalized);
+}
+function isValidEmail(raw) {
+  const text = String(raw || '').trim();
+  if (!text) return true;
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(text);
+}
+function sanitizeTalentoByTipo(record) {
+  const tipo = String(record?.Tipo_Talento || '').trim();
+  const base = {
+    ...record,
+    Nombre_Completo: String(record?.Nombre_Completo || '').trim(),
+    Tipo_Talento: tipo,
+    Correo_Electronico: String(record?.Correo_Electronico || '').trim(),
+    Telefono: normalizePhoneVE(record?.Telefono),
+  };
+
+  if (tipo === 'Estudiante') {
+    return { ...base, Area_Grado: '' };
+  }
+  if (tipo === 'Invitado') {
+    return { ...base, Decanato: '', Carrera: '', Area_Grado: '' };
+  }
+  return {
+    ...base,
+    Decanato: String(record?.Decanato || '').trim(),
+    Carrera: String(record?.Carrera || '').trim(),
+    Area_Grado: String(record?.Area_Grado || '').trim(),
+  };
+}
+function validateTalento(record) {
+  const clean = sanitizeTalentoByTipo(record);
+  const errors = {};
+
+  if (!clean.Nombre_Completo) errors.Nombre_Completo = 'El nombre completo es obligatorio.';
+  if (!TIPOS_TALENTO.includes(clean.Tipo_Talento)) {
+    errors.Tipo_Talento = 'Selecciona un tipo de talento válido.';
+  }
+  if (!isValidPhoneVE(clean.Telefono)) {
+    errors.Telefono = 'Ingresa un teléfono válido con código +58 (ej. +58 412-1234567).';
+  }
+  if (!isValidEmail(clean.Correo_Electronico)) {
+    errors.Correo_Electronico = 'El correo electrónico no tiene un formato válido.';
+  }
+
+  if (clean.Tipo_Talento === 'Estudiante' || clean.Tipo_Talento === 'Profesor') {
+    if (!clean.Decanato) errors.Decanato = 'El decanato es obligatorio.';
+    if (!clean.Carrera) errors.Carrera = 'La carrera es obligatoria.';
+  }
+  if (clean.Tipo_Talento === 'Profesor' && !clean.Area_Grado) {
+    errors.Area_Grado = 'El área o grado académico es obligatorio para profesores.';
+  }
+
+  return { valid: Object.keys(errors).length === 0, errors, sanitized: clean };
+}
+function validatePrograma(record) {
+  const errors = {};
+  const estatus = String(record?.Estatus || '').trim();
+  const categoria = String(record?.Categoria || '').trim();
+
+  if (!String(record?.Nombre_Programa || '').trim()) {
+    errors.Nombre_Programa = 'El nombre del programa es obligatorio.';
+  }
+  if (!ESTATUS_PROGRAMA.includes(estatus)) {
+    errors.Estatus = 'Selecciona un estatus válido.';
+  }
+  if (categoria && !CATEGORIAS_PROGRAMA.includes(categoria)) {
+    errors.Categoria = 'Selecciona una categoría válida.';
+  }
+
+  if (categoria === 'Programación Especial') {
+    if (!record?.Fecha_Inicio) errors.Fecha_Inicio = 'Indica la fecha de inicio.';
+    if (!record?.Fecha_Limite) errors.Fecha_Limite = 'Indica la fecha límite.';
+    if (record?.Fecha_Inicio && record?.Fecha_Limite && record.Fecha_Limite < record.Fecha_Inicio) {
+      errors.Fecha_Limite = 'La fecha límite debe ser igual o posterior a la fecha de inicio.';
+    }
+  }
+
+  for (const field of ['Pub_Historia', 'Pub_Feed', 'Pub_Video_Promo']) {
+    const val = String(record?.[field] || 'Pendiente').trim();
+    if (!ESTADOS_CAMPANA.includes(val)) {
+      errors[field] = 'Estado de campaña inválido.';
+    }
+  }
+
+  return { valid: Object.keys(errors).length === 0, errors };
+}
+function validateHorario(record, existingHorarios = []) {
+  const errors = {};
+  const dia = String(record?.Dia_Semana || '').trim();
+  const hora = normalizeTime12h(record?.Hora_Emision);
+
+  if (!String(record?.ID_Programa || '').trim()) {
+    errors.ID_Programa = 'Selecciona un programa.';
+  }
+  if (!DIAS_SEMANA.includes(dia)) {
+    errors.Dia_Semana = 'Selecciona un día válido.';
+  }
+  if (!hora) {
+    errors.Hora_Emision = 'Formato de hora inválido (usa hh:mm AM/PM).';
+  }
+
+  const collision = existingHorarios.find(
+    (item) =>
+      item.ID_Horario !== record?.ID_Horario &&
+      item.Dia_Semana === dia &&
+      normalizeTime12h(item.Hora_Emision) === hora
+  );
+
+  return {
+    valid: Object.keys(errors).length === 0,
+    errors,
+    collision: collision || null,
+    normalizedHora: hora,
+  };
+}
+function findScheduleCollisions(horarios = []) {
+  const buckets = new Map();
+  for (const row of horarios) {
+    const key = `${row.Dia_Semana}__${normalizeTime12h(row.Hora_Emision)}`;
+    if (!buckets.has(key)) buckets.set(key, []);
+    buckets.get(key).push(row.ID_Horario);
+  }
+
+  const collidedIds = new Set();
+  for (const ids of buckets.values()) {
+    if (ids.length > 1) {
+      ids.forEach((id) => collidedIds.add(id));
+    }
+  }
+  return collidedIds;
+}
+function validateConnectionConfig(cfg) {
+  if (!cfg || cfg.mode === 'unconfigured') {
+    return { valid: true, errors: {} };
+  }
+  const errors = {};
+  if (cfg.mode === 'gas-bridge') {
+    const url = String(cfg.bridgeUrl || '').trim();
+    if (!/^https:\/\/script\.google\.com\/.*\/exec/i.test(url)) {
+      errors.bridgeUrl = 'Debe ser una URL HTTPS válida de Google Apps Script terminada en /exec.';
+    }
+  }
+  if (cfg.mode === 'csv') {
+    const urls = [
+      ...(cfg.primaryUrl ? [cfg.primaryUrl] : []),
+      ...Object.values(cfg.csvUrls || {}),
+    ].filter((u) => String(u || '').trim());
+
+    if (urls.length === 0) {
+      errors.csv = 'Pega una URL de Apps Script (/exec) o una URL CSV publicada (output=csv).';
+    } else if (urls.some((u) => !/output=csv/i.test(u))) {
+      errors.csv = 'Las URLs de prueba deben contener output=csv.';
+    }
+  }
+  return { valid: Object.keys(errors).length === 0, errors };
+}
+
+
+/* --- src/core/state.js --- */
+
+
+
+const initialState = {
+  route: 'dashboard',
+  loading: false,
+  error: null,
+  connected: false,
+  mode: 'unconfigured',
+  isLocalOverlay: false,
+  lastSyncAt: null,
+  selectedId: null,
+  data: createEmptyDataset(),
+};
+
+let currentState = { ...initialState };
+const listeners = new Set();
+function getState() {
+  return currentState;
+}
+function subscribe(listener) {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+function notify() {
+  for (const listener of listeners) {
+    listener(currentState);
+  }
+}
+function dispatch(action) {
+  currentState = reduce(currentState, action);
+  notify();
+  return currentState;
+}
+
+function reduce(state, action) {
+  switch (action.type) {
+    case 'SET_ROUTE':
+      return { ...state, route: action.route, selectedId: action.selectedId || null };
+    case 'SET_LOADING':
+      return { ...state, loading: Boolean(action.loading), error: null };
+    case 'SET_ERROR':
+      return { ...state, loading: false, error: action.error || 'Error inesperado.' };
+    case 'SET_DATASET':
+      return {
+        ...state,
+        loading: false,
+        error: null,
+        connected: Boolean(action.connected),
+        mode: action.mode || 'unconfigured',
+        isLocalOverlay: Boolean(action.isLocalOverlay),
+        lastSyncAt: action.connected ? new Date().toISOString() : null,
+        data: { ...createEmptyDataset(), ...(action.data || {}) },
+      };
+    case 'UPSERT_RECORD':
+      return reduceUpsert(state, action.entity, action.record, action.idField);
+    case 'DELETE_RECORD':
+      return reduceDelete(state, action.entity, action.id, action.idField);
+    default:
+      return state;
+  }
+}
+
+function reduceUpsert(state, entity, record, idField) {
+  const list = [...(state.data[entity] || [])];
+  const idx = list.findIndex((item) => item[idField] === record[idField]);
+  if (idx >= 0) list[idx] = { ...list[idx], ...record };
+  else list.push(record);
+  return { ...state, data: { ...state.data, [entity]: list } };
+}
+
+function reduceDelete(state, entity, id, idField) {
+  const nextData = {
+    ...state.data,
+    [entity]: (state.data[entity] || []).filter((item) => item[idField] !== id),
+  };
+  if (entity === 'PROGRAMAS') {
+    nextData.HORARIOS = (state.data.HORARIOS || []).filter((h) => h.ID_Programa !== id);
+  }
+  return { ...state, data: nextData };
+}
+function selectProgramasEnriquecidos(state = currentState) {
+  const talentosMap = new Map(state.data.TALENTOS.map((t) => [t.ID_Talento, t]));
+  const horariosByProg = new Map();
+
+  for (const h of state.data.HORARIOS) {
+    if (!horariosByProg.has(h.ID_Programa)) horariosByProg.set(h.ID_Programa, []);
+    horariosByProg.get(h.ID_Programa).push(h);
+  }
+
+  return state.data.PROGRAMAS.map((prog) => {
+    const locutorIds = parseEnumList(prog.Locutores);
+    const locutores = locutorIds.map((id) => talentosMap.get(id)).filter(Boolean);
+    const horarios = (horariosByProg.get(prog.ID_Programa) || []).sort(
+      (a, b) => timeToMinutes(a.Hora_Emision) - timeToMinutes(b.Hora_Emision)
+    );
+    return { ...prog, locutorIds, locutores, horarios };
+  });
+}
+function selectTalentosEnriquecidos(state = currentState) {
+  const programasByTalento = new Map();
+  for (const prog of state.data.PROGRAMAS) {
+    for (const idTalento of parseEnumList(prog.Locutores)) {
+      if (!programasByTalento.has(idTalento)) programasByTalento.set(idTalento, []);
+      programasByTalento.get(idTalento).push(prog);
+    }
+  }
+
+  return state.data.TALENTOS.map((tal) => ({
+    ...tal,
+    programasAsignados: programasByTalento.get(tal.ID_Talento) || [],
+  }));
+}
+function selectHorariosConChoques(state = currentState) {
+  const collided = findScheduleCollisions(state.data.HORARIOS);
+  const progMap = new Map(state.data.PROGRAMAS.map((p) => [p.ID_Programa, p]));
+  return state.data.HORARIOS.map((h) => ({
+    ...h,
+    programa: progMap.get(h.ID_Programa) || null,
+    hasCollision: collided.has(h.ID_Horario),
+  }));
+}
+
+
+/* --- src/core/router.js --- */
+const ROUTES = Object.freeze({
+  dashboard: { id: 'dashboard', label: 'Dashboard' },
+  programas: { id: 'programas', label: 'Programas' },
+  talentos: { id: 'talentos', label: 'Talentos' },
+  horarios: { id: 'horarios', label: 'Horarios' },
+  configuracion: { id: 'configuracion', label: 'Configuración' },
+});
+
+const screenHandlers = new Map();
+let activeCleanup = null;
+function registerScreen(routeId, handler) {
+  screenHandlers.set(routeId, handler);
+}
+function navigate(routeId, options = {}) {
+  const target = ROUTES[routeId] ? routeId : 'dashboard';
+  if (typeof activeCleanup === 'function') {
+    activeCleanup();
+    activeCleanup = null;
+  }
+
+  dispatch({ type: 'SET_ROUTE', route: target, selectedId: options.selectedId || null });
+  if (typeof window !== 'undefined' && window.location.hash !== `#/${target}`) {
+    window.history.replaceState(null, '', `#/${target}`);
+  }
+  renderActiveRoute(options);
+}
+function initRouter(onRouteRendered) {
+  const handleHash = () => {
+    const hash = String(window.location.hash || '').replace(/^#\/?/, '').split('/')[0];
+    const target = ROUTES[hash] ? hash : 'dashboard';
+    navigate(target);
+    if (typeof onRouteRendered === 'function') onRouteRendered(target);
+  };
+
+  window.addEventListener('hashchange', handleHash);
+  handleHash();
+  return () => window.removeEventListener('hashchange', handleHash);
+}
+function renderActiveRoute(options = {}) {
+  const container = document.getElementById('screen-root');
+  if (!container) return;
+
+  const state = getState();
+  const handler = screenHandlers.get(state.route);
+
+  container.classList.remove('view-enter');
+  void container.offsetWidth;
+  container.classList.add('view-enter');
+
+  if (typeof handler === 'function') {
+    activeCleanup = handler(container, state, options) || null;
+  }
+  if (options.focusContainer) {
+    container.focus({ preventScroll: true });
+  }
+}
+
+
+/* --- src/components/sidebar/sidebar.view.js --- */
+const NAV_ITEMS = [
+  { id: 'dashboard', label: 'Dashboard', icon: 'dashboard' },
+  { id: 'programas', label: 'Programas', icon: 'programas' },
+  { id: 'talentos', label: 'Talentos', icon: 'talentos' },
+  { id: 'horarios', label: 'Horarios', icon: 'horarios' },
+];
+
+const SVG_ICONS = {
+  dashboard: '<rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/>',
+  programas: '<path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/>',
+  talentos: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
+  horarios: '<rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/>',
+  pdf: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="18" x2="12" y2="12"/><polyline points="9 15 12 18 15 15"/>',
+  configuracion: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/>',
+  sync: '<polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/>',
+  link: '<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
+};
+
+function iconSvg(name, extraClass = '') {
+  const paths = SVG_ICONS[name] || '';
+  return `<svg class="${extraClass}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
+}
+
+function getStatusDotClass(state) {
+  if (!state.connected) return 'sidebar-status-dot--disconnected';
+  if (state.isLocalOverlay || state.mode === 'csv') return 'sidebar-status-dot--local';
+  return 'sidebar-status-dot--connected';
+}
+function renderSidebar(container, state, handlers) {
+  if (!container) return;
+
+  const navButtons = NAV_ITEMS.map((item) => {
+    const active = state.route === item.id ? 'is-active' : '';
+    return `
+      <button type="button" class="sidebar-btn ${active}" data-nav="${item.id}" title="${item.label}" aria-label="${item.label}" ${active ? 'aria-current="page"' : ''}>
+        ${iconSvg(item.icon)}
+      </button>
+    `;
+  }).join('');
+
+  const configActive = state.route === 'configuracion' ? 'is-active' : '';
+  const dotClass = getStatusDotClass(state);
+
+  container.innerHTML = `
+    <div class="sidebar-brand" title="Unimar Radio Global">
+      <svg width="36" height="36" viewBox="0 0 48 48" fill="none" aria-hidden="true">
+        <rect width="48" height="48" rx="12" fill="#1D4E89"/>
+        <path d="M16 30c-3.3-3.3-3.3-8.7 0-12M32 18c3.3 3.3 3.3 8.7 0 12" stroke="#F59E0B" stroke-width="2.5" stroke-linecap="round"/>
+        <circle cx="24" cy="24" r="3.5" fill="#FFFFFF"/>
+        <path d="M24 27.5V36" stroke="#FFFFFF" stroke-width="2.5" stroke-linecap="round"/>
+      </svg>
+    </div>
+
+    <nav class="sidebar-nav" aria-label="Pantallas">
+      ${navButtons}
+    </nav>
+
+    <div class="sidebar-utils">
+      <div class="sidebar-divider" aria-hidden="true"></div>
+      <button type="button" class="sidebar-btn" data-action="pdf" title="Generar Informe PDF" aria-label="Generar Informe PDF">
+        ${iconSvg('pdf')}
+      </button>
+      <button type="button" class="sidebar-btn ${configActive}" data-nav="configuracion" title="Configuración" aria-label="Configuración" ${configActive ? 'aria-current="page"' : ''}>
+        ${iconSvg('configuracion')}
+      </button>
+      <button type="button" class="sidebar-btn" data-action="sync" title="Sincronizar datos" aria-label="Sincronizar datos" ${state.loading ? 'disabled' : ''}>
+        ${iconSvg('sync', state.loading ? 'is-spinning' : '')}
+      </button>
+      <button type="button" class="sidebar-btn" data-action="connection" title="Conexión de Datos" aria-label="Conexión de Datos">
+        ${iconSvg('link')}
+        <span class="sidebar-status-dot ${dotClass}" aria-hidden="true"></span>
+      </button>
+    </div>
+  `;
+
+  container.onclick = (event) => {
+    const btn = event.target.closest('button');
+    if (!btn) return;
+    if (btn.dataset.nav) handlers.onNavigate(btn.dataset.nav);
+    else if (btn.dataset.action === 'pdf') handlers.onPdf();
+    else if (btn.dataset.action === 'sync') handlers.onSync();
+    else if (btn.dataset.action === 'connection') handlers.onOpenConnection();
+  };
+}
+
+
+/* --- src/components/modal/modal.view.js --- */
+let lastFocusedElement = null;
+let keydownHandler = null;
+function closeModal() {
+  const root = document.getElementById('modal-root');
+  if (root) root.innerHTML = '';
+
+  if (keydownHandler) {
+    document.removeEventListener('keydown', keydownHandler);
+    keydownHandler = null;
+  }
+
+  if (lastFocusedElement && typeof lastFocusedElement.focus === 'function') {
+    lastFocusedElement.focus();
+  }
+  lastFocusedElement = null;
+}
+function openModal({ title, bodyHtml, footerHtml = '', size = 'md', onMount }) {
+  const root = document.getElementById('modal-root');
+  if (!root) return;
+
+  lastFocusedElement = document.activeElement;
+  const sizeClass = size === 'lg' ? 'modal-panel--lg' : '';
+
+  root.innerHTML = `
+    <div class="modal-backdrop modal-backdrop--enter" data-modal-backdrop>
+      <div class="modal-panel modal-panel--enter ${sizeClass}" role="dialog" aria-modal="true" aria-labelledby="modal-title-text">
+        <div class="modal-header">
+          <h2 id="modal-title-text" class="modal-title">${title}</h2>
+          <button type="button" class="modal-close" data-modal-close aria-label="Cerrar ventana">✕</button>
+        </div>
+        <div class="modal-body">${bodyHtml}</div>
+        ${footerHtml ? `<div class="modal-footer">${footerHtml}</div>` : ''}
+      </div>
+    </div>
+  `;
+
+  const panel = root.querySelector('.modal-panel');
+  const closeBtn = root.querySelector('[data-modal-close]');
+  closeBtn?.focus();
+
+  root.querySelector('[data-modal-backdrop]')?.addEventListener('click', (e) => {
+    if (e.target.hasAttribute('data-modal-backdrop')) closeModal();
+  });
+  closeBtn?.addEventListener('click', closeModal);
+
+  keydownHandler = (e) => {
+    if (e.key === 'Escape') closeModal();
+  };
+  document.addEventListener('keydown', keydownHandler);
+
+  if (typeof onMount === 'function') {
+    onMount(panel, closeModal);
+  }
+}
+
+
+/* --- src/components/toast/toast.view.js --- */
+function showToast({ message, type = 'info', duration = 3800 }) {
+  const root = document.getElementById('toast-root');
+  if (!root || !message) return;
+
+  const toast = document.createElement('div');
+  toast.className = `toast toast--${type} toast--enter`;
+  toast.setAttribute('role', 'status');
+  toast.innerHTML = `
+    <span>${escapeHtml(message)}</span>
+    <button type="button" class="toast-close" aria-label="Descartar notificación">✕</button>
+  `;
+
+  const dismiss = () => toast.remove();
+  toast.querySelector('.toast-close')?.addEventListener('click', dismiss);
+  root.appendChild(toast);
+
+  if (duration > 0) {
+    window.setTimeout(dismiss, duration);
+  }
+}
+
+
+/* --- src/components/modal/connection-modal.js --- */
+
+
+
+
+
+const CSV_FIELDS = [
+  { key: 'PROGRAMAS', label: 'Pestaña PROGRAMAS (output=csv)' },
+  { key: 'TALENTOS', label: 'Pestaña TALENTOS (output=csv)' },
+  { key: 'HORARIOS', label: 'Pestaña HORARIOS (output=csv)' },
+  { key: 'CATALOGO_ACADEMICO', label: 'Pestaña CATALOGO_ACADEMICO (output=csv)' },
+  { key: 'CONFIG_TIPOS_PROGRAMA', label: 'Pestaña CONFIG_TIPOS_PROGRAMA (output=csv)' },
+];
+
+function renderCsvInputs(csvUrls) {
+  return CSV_FIELDS.map(
+    (field) => `
+      <div class="form-field">
+        <label class="form-label" for="csv-${field.key}">${field.label}</label>
+        <input id="csv-${field.key}" name="csv_${field.key}" type="url" class="input"
+          placeholder="https://docs.google.com/spreadsheets/d/e/.../pub?gid=...&single=true&output=csv"
+          value="${escapeHtml(csvUrls?.[field.key] || '')}" />
+      </div>
+    `
+  ).join('');
+}
+
+function detectModeFromUrl(url, csvUrls) {
+  const clean = String(url || '').trim();
+  if (/\/exec(\?|$)/i.test(clean)) return 'gas-bridge';
+  if (/output=csv/i.test(clean)) return 'csv';
+  if (Object.values(csvUrls || {}).some((u) => /output=csv/i.test(String(u || '')))) return 'csv';
+  return 'unknown';
+}
+
+function getDetectionHint(mode) {
+  if (mode === 'gas-bridge') {
+    return 'Detectado: <strong>API Puente GAS (/exec)</strong> — lectura y escritura real en todas las pestañas de Google Sheets.';
+  }
+  if (mode === 'csv') {
+    return 'Detectado: <strong>CSV publicado (output=csv)</strong> — autodetección por encabezados en modo lectura + edición local temporal. La escritura real en Sheets se activa al pegar la URL <code>/exec</code>.';
+  }
+  return 'Pega la URL de tu Web App de Apps Script (<code>.../exec</code>) para lectura/escritura real, o un enlace CSV publicado (<code>output=csv</code>) para pruebas locales.';
+}
+function openConnectionModal({ onSaved }) {
+  const current = getConnectionConfig();
+  if (current.mode === 'gas-native') {
+    openModal({
+      title: 'Conexión de Datos',
+      bodyHtml: `
+        <p class="form-hint">La aplicación corre dentro de <strong>Google Apps Script (HtmlService)</strong>.</p>
+        <p class="form-hint" style="margin-top:0.75rem;">Modo activo: <strong>Producción GAS Nativo</strong>.</p>
+      `,
+      footerHtml: `<button type="button" class="btn btn-primary" data-modal-close>Entendido</button>`,
+      onMount: (panel, close) => {
+        panel.querySelector('[data-modal-close]')?.addEventListener('click', close);
+      },
+    });
+    return;
+  }
+
+  const initialPrimary = current.primaryUrl || current.bridgeUrl || '';
+  const initialDetected = detectModeFromUrl(initialPrimary, current.csvUrls);
+
+  const bodyHtml = `
+    <form id="connection-form" class="form-grid" novalidate>
+      <div class="form-field">
+        <label class="form-label" for="conn-primary-url">URL de conexión (Apps Script <code>/exec</code> o CSV <code>output=csv</code>)</label>
+        <input id="conn-primary-url" name="primaryUrl" type="url" class="input"
+          placeholder="https://script.google.com/macros/s/.../exec"
+          value="${escapeHtml(initialPrimary)}" />
+        <p id="conn-detect-hint" class="form-hint">${getDetectionHint(initialDetected)}</p>
+      </div>
+
+      <details class="card" style="padding: var(--space-3) var(--space-4); background: var(--color-bg-subtle);">
+        <summary style="cursor:pointer; font-size: var(--text-sm); font-weight: 600;">
+          Opciones avanzadas (CSV por pestaña / Token puente)
+        </summary>
+        <div class="form-grid" style="margin-top: var(--space-3);">
+          <div class="form-field">
+            <label class="form-label" for="conn-bridge-token">Token opcional del puente GAS (si configuraste <code>BRIDGE_TOKEN</code>)</label>
+            <input id="conn-bridge-token" type="password" class="input" autocomplete="off"
+              placeholder="Opcional" value="${escapeHtml(current.bridgeToken || '')}" />
+          </div>
+          ${renderCsvInputs(current.csvUrls)}
+        </div>
+      </details>
+
+      <p id="conn-error" class="form-error" role="alert" hidden></p>
+    </form>
+  `;
+
+  const footerHtml = `
+    <button type="button" class="btn btn-ghost" id="btn-conn-clear">Desconectar</button>
+    ${current.mode === 'csv' ? '<button type="button" class="btn btn-secondary" id="btn-conn-reset-overlay">Recargar CSV limpio</button>' : ''}
+    <button type="submit" form="connection-form" class="btn btn-primary">Guardar y Conectar</button>
+  `;
+
+  openModal({
+    title: 'Conexión de Datos',
+    bodyHtml,
+    footerHtml,
+    onMount: (panel) => {
+      const form = panel.querySelector('#connection-form');
+      const primaryInput = panel.querySelector('#conn-primary-url');
+      const hintEl = panel.querySelector('#conn-detect-hint');
+      const errorEl = panel.querySelector('#conn-error');
+
+      primaryInput?.addEventListener('input', () => {
+        hintEl.innerHTML = getDetectionHint(detectModeFromUrl(primaryInput.value, current.csvUrls));
+        errorEl.hidden = true;
+      });
+
+      panel.querySelector('#btn-conn-clear')?.addEventListener('click', async () => {
+        clearConnectionConfig();
+        closeModal();
+        showToast({ message: 'Conexión eliminada de este navegador.', type: 'info' });
+        await onSaved();
+      });
+
+      panel.querySelector('#btn-conn-reset-overlay')?.addEventListener('click', async () => {
+        resetLocalOverlay();
+        closeModal();
+        showToast({ message: 'Capa local restablecida. Recargando CSV original...', type: 'info' });
+        await onSaved();
+      });
+
+      form?.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        const primaryUrl = primaryInput?.value?.trim() || '';
+        const csvUrls = {};
+        CSV_FIELDS.forEach((f) => {
+          const val = panel.querySelector(`#csv-${f.key}`)?.value?.trim() || '';
+          if (val) csvUrls[f.key] = val;
+        });
+
+        const detected = detectModeFromUrl(primaryUrl, csvUrls);
+        const mode = detected === 'unknown' ? 'gas-bridge' : detected;
+        const nextConfig = {
+          mode,
+          primaryUrl,
+          bridgeUrl: mode === 'gas-bridge' ? primaryUrl : '',
+          bridgeToken: panel.querySelector('#conn-bridge-token')?.value?.trim() || '',
+          csvUrls,
+        };
+
+        const check = validateConnectionConfig(nextConfig);
+        if (!check.valid) {
+          errorEl.textContent = Object.values(check.errors)[0];
+          errorEl.hidden = false;
+          return;
+        }
+
+        saveConnectionConfig(nextConfig);
+        closeModal();
+        await onSaved();
+      });
+    },
+  });
+}
+
+
+/* --- src/components/pdf-report/pdf-report.service.js --- */
+
+
+
+const JSPDF_CDN = 'https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js';
+const AUTOTABLE_CDN = 'https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.4/dist/jspdf.plugin.autotable.min.js';
+
+let pdfLibsPromise = null;
+
+function loadExternalScript(src, timeoutMs = 6500) {
+  return new Promise((resolve, reject) => {
+    const existing = document.querySelector(`script[data-pdf-src="${src}"]`);
+    if (existing && existing.dataset.loaded === 'true') {
+      resolve();
+      return;
+    }
+    const script = document.createElement('script');
+    script.src = src;
+    script.async = true;
+    script.dataset.pdfSrc = src;
+
+    const timer = setTimeout(() => {
+      script.remove();
+      reject(new Error(`Timeout cargando ${src}`));
+    }, timeoutMs);
+
+    script.onload = () => {
+      clearTimeout(timer);
+      script.dataset.loaded = 'true';
+      resolve();
+    };
+    script.onerror = () => {
+      clearTimeout(timer);
+      script.remove();
+      reject(new Error(`Error cargando ${src}`));
+    };
+    document.head.appendChild(script);
+  });
+}
+
+async function loadJsPdfLibraries() {
+  if (window.jspdf?.jsPDF && window.jspdf.jsPDF.API?.autoTable) {
+    return window.jspdf.jsPDF;
+  }
+  if (!pdfLibsPromise) {
+    pdfLibsPromise = (async () => {
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        throw new Error('Sin conexión a internet');
+      }
+      await loadExternalScript(JSPDF_CDN);
+      await loadExternalScript(AUTOTABLE_CDN);
+      if (!window.jspdf?.jsPDF) {
+        throw new Error('jsPDF no disponible');
+      }
+      return window.jspdf.jsPDF;
+    })().catch((err) => {
+      pdfLibsPromise = null;
+      throw err;
+    });
+  }
+  return pdfLibsPromise;
+}
+
+function getWeeklyCutoffInfo() {
+  const now = new Date();
+  const isoDate = now.toISOString().slice(0, 10);
+  const day = now.getDay();
+  const diffToMonday = day === 0 ? -6 : 1 - day;
+  const monday = new Date(now);
+  monday.setDate(now.getDate() + diffToMonday);
+  const sunday = new Date(monday);
+  sunday.setDate(monday.getDate() + 6);
+
+  return {
+    isoDate,
+    cutoffLabel: formatDateShort(isoDate),
+    weekRangeLabel: `${formatDateShort(monday.toISOString().slice(0, 10))} — ${formatDateShort(sunday.toISOString().slice(0, 10))}`,
+  };
+}
+
+function buildCampaignSummary(programas) {
+  let totalPiezas = 0;
+  let listasPiezas = 0;
+  const rows = programas.map((p) => {
+    const pieces = [p.Pub_Historia || 'Pendiente', p.Pub_Feed || 'Pendiente', p.Pub_Video_Promo || 'Pendiente'];
+    pieces.forEach((status) => {
+      totalPiezas += 1;
+      if (status === 'Publicado') listasPiezas += 1;
+    });
+    return {
+      programa: p.Nombre_Programa || p.ID_Programa,
+      estatus: p.Estatus || '—',
+      historia: pieces[0],
+      feed: pieces[1],
+      video: pieces[2],
+    };
+  });
+  const completionPct = totalPiezas > 0 ? Math.round((listasPiezas / totalPiezas) * 100) : 0;
+  return { rows, completionPct, listasPiezas, totalPiezas };
+}
+
+function buildTalentsByCareer(talentos) {
+  const counts = new Map();
+  talentos.forEach((t) => {
+    const key = (t.Carrera || '').trim() || `${t.Tipo_Talento || 'Otro'} (Sin carrera)`;
+    counts.set(key, (counts.get(key) || 0) + 1);
+  });
+  return Array.from(counts.entries())
+    .map(([carrera, total]) => ({ carrera, total }))
+    .sort((a, b) => b.total - a.total || a.carrera.localeCompare(b.carrera, 'es'));
+}
+function buildWeeklyReportData(state) {
+  const programas = selectProgramasEnriquecidos(state);
+  const talentos = selectTalentosEnriquecidos(state);
+  const horarios = selectHorariosConChoques(state);
+  const cutoff = getWeeklyCutoffInfo();
+
+  const alAire = programas.filter((p) => p.Estatus === 'Al aire').length;
+  const enProcesoPendientes = programas.filter(
+    (p) => p.Estatus === 'En proceso' || p.Estatus === 'Pendientes'
+  ).length;
+
+  const estatusResumen = ESTATUS_PROGRAMA.map((est) => ({
+    estatus: est,
+    cantidad: programas.filter((p) => p.Estatus === est).length,
+  }));
+
+  const dayIndex = new Map(DIAS_SEMANA.map((d, idx) => [d, idx]));
+  const scheduleRows = [...horarios]
+    .sort((a, b) => {
+      const da = dayIndex.get(a.Dia_Semana) ?? 99;
+      const db = dayIndex.get(b.Dia_Semana) ?? 99;
+      if (da !== db) return da - db;
+      return timeToMinutes(a.Hora_Emision) - timeToMinutes(b.Hora_Emision);
+    })
+    .map((h) => ({
+      dia: h.Dia_Semana || '—',
+      horario: h.Hora_Emision || '—',
+      programa: h.programa?.Nombre_Programa || h.ID_Programa || '—',
+      estatus: h.programa?.Estatus || '—',
+      choque: h.hasCollision ? 'Sí' : 'No',
+    }));
+
+  const observations = programas
+    .filter((p) => (p.Observaciones_Motivo || '').trim() !== '')
+    .map((p) => ({
+      programa: p.Nombre_Programa || p.ID_Programa,
+      estatus: p.Estatus || '—',
+      observacion: p.Observaciones_Motivo.trim(),
+    }));
+
+  return {
+    cutoff,
+    kpis: {
+      alAire,
+      totalTalentos: talentos.length,
+      emisionesSemanales: horarios.length,
+      enProcesoPendientes,
+    },
+    estatusResumen,
+    campaign: buildCampaignSummary(programas),
+    scheduleRows,
+    talentsByCareer: buildTalentsByCareer(talentos),
+    observations,
+  };
+}
+
+function drawJsPdfHeaderAndKpis(doc, report) {
+  doc.setFillColor(11, 37, 69);
+  doc.rect(0, 0, 210, 28, 'F');
+  doc.setTextColor(255, 255, 255);
+  doc.setFontSize(16);
+  doc.text('UNIMAR RADIO GLOBAL', 14, 12);
+  doc.setFontSize(10);
+  doc.text('Informe Semanal de Gestión y Programación', 14, 19);
+  doc.text(`Corte: ${report.cutoff.cutoffLabel} (${report.cutoff.weekRangeLabel})`, 14, 24.5);
+
+  const cards = [
+    { label: 'Programas Al Aire', value: String(report.kpis.alAire) },
+    { label: 'Total Talentos', value: String(report.kpis.totalTalentos) },
+    { label: 'Emisiones Semanales', value: String(report.kpis.emisionesSemanales) },
+    { label: 'En Proceso / Pendientes', value: String(report.kpis.enProcesoPendientes) },
+  ];
+
+  const startY = 34;
+  const cardW = 43.5;
+  cards.forEach((c, idx) => {
+    const x = 14 + idx * (cardW + 2.5);
+    doc.setFillColor(248, 250, 252);
+    doc.setDrawColor(203, 213, 225);
+    doc.roundedRect(x, startY, cardW, 18, 2, 2, 'FD');
+    doc.setTextColor(71, 85, 105);
+    doc.setFontSize(7.5);
+    doc.text(c.label, x + 3, startY + 6.5);
+    doc.setTextColor(15, 23, 42);
+    doc.setFontSize(13);
+    doc.text(c.value, x + 3, startY + 14);
+  });
+  return startY + 24;
+}
+
+function renderWithJsPdf(JsPDF, report) {
+  const doc = new JsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+  let nextY = drawJsPdfHeaderAndKpis(doc, report);
+
+  const section = (title, head, body) => {
+    if (nextY > 255) {
+      doc.addPage();
+      nextY = 16;
+    }
+    doc.setTextColor(11, 37, 69);
+    doc.setFontSize(11);
+    doc.text(title, 14, nextY);
+    doc.autoTable({
+      startY: nextY + 2,
+      head: [head],
+      body: body.length ? body : [['Sin registros', '', '', ''].slice(0, head.length)],
+      styles: { fontSize: 8, cellPadding: 2.2 },
+      headStyles: { fillColor: [15, 76, 129], textColor: 255 },
+      alternateRowStyles: { fillColor: [248, 250, 252] },
+      margin: { left: 14, right: 14 },
+    });
+    nextY = doc.lastAutoTable.finalY + 8;
+  };
+
+  section(
+    '1. Resumen de Estatus de Programas',
+    ['Estatus', 'Cantidad'],
+    report.estatusResumen.map((r) => [r.estatus, String(r.cantidad)])
+  );
+
+  section(
+    `2. Avance de Campaña Publicitaria (${report.campaign.completionPct}% completado)`,
+    ['Programa', 'Estatus', 'Historia', 'Feed', 'Video Promo'],
+    report.campaign.rows.map((r) => [r.programa, r.estatus, r.historia, r.feed, r.video])
+  );
+
+  section(
+    '3. Parrilla Semanal',
+    ['Día', 'Horario', 'Programa', 'Estatus', 'Choque'],
+    report.scheduleRows.map((r) => [r.dia, r.horario, r.programa, r.estatus, r.choque])
+  );
+
+  section(
+    '4. Talentos por Carrera / Tipo',
+    ['Carrera / Clasificación', 'Talentos'],
+    report.talentsByCareer.map((r) => [r.carrera, String(r.total)])
+  );
+
+  section(
+    '5. Observaciones y Motivos',
+    ['Programa', 'Estatus', 'Observación'],
+    report.observations.map((r) => [r.programa, r.estatus, r.observacion])
+  );
+
+  doc.save(`Unimar-Radio-Informe-Semanal-${report.cutoff.isoDate}.pdf`);
+}
+
+function buildTableHtml(headers, rows) {
+  const ths = headers.map((h) => `<th>${escapeHtml(h)}</th>`).join('');
+  const trs = rows.length
+    ? rows
+        .map((r) => `<tr>${r.map((cell) => `<td>${escapeHtml(cell)}</td>`).join('')}</tr>`)
+        .join('')
+    : `<tr><td colspan="${headers.length}" class="empty">Sin registros</td></tr>`;
+  return `<table><thead><tr>${ths}</tr></thead><tbody>${trs}</tbody></table>`;
+}
+
+function buildPrintableHtml(report) {
+  return `<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <title>Informe Semanal - Unimar Radio Global (${escapeHtml(report.cutoff.isoDate)})</title>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; color: #0f172a; margin: 24px; font-size: 12px; }
+    .header { background: #0b2545; color: #fff; padding: 16px 20px; border-radius: 8px; margin-bottom: 16px; }
+    .header h1 { margin: 0 0 4px; font-size: 18px; }
+    .header p { margin: 0; font-size: 12px; opacity: 0.9; }
+    .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 18px; }
+    .kpi { border: 1px solid #cbd5e1; background: #f8fafc; border-radius: 6px; padding: 10px 12px; }
+    .kpi span { display: block; font-size: 11px; color: #475569; }
+    .kpi strong { font-size: 18px; color: #0f172a; }
+    h2 { font-size: 14px; color: #0b2545; margin: 16px 0 6px; border-bottom: 1px solid #e2e8f0; padding-bottom: 4px; }
+    table { width: 100%; border-collapse: collapse; margin-bottom: 12px; }
+    th, td { border: 1px solid #e2e8f0; padding: 6px 8px; text-align: left; }
+    th { background: #0f4c81; color: #fff; font-weight: 600; }
+    tr:nth-child(even) td { background: #f8fafc; }
+    .empty { text-align: center; color: #64748b; }
+    .actions { margin-bottom: 14px; display: flex; gap: 8px; }
+    .btn { padding: 8px 14px; background: #0f4c81; color: #fff; border: none; border-radius: 6px; cursor: pointer; font-weight: 600; }
+    @media print {
+      .actions { display: none; }
+      body { margin: 10mm; }
+      .header { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+      th { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    }
+  </style>
+</head>
+<body>
+  <div class="actions">
+    <button class="btn" onclick="window.print()">Imprimir / Guardar como PDF</button>
+  </div>
+  <div class="header">
+    <h1>UNIMAR RADIO GLOBAL — Informe Semanal de Gestión</h1>
+    <p>Fecha de corte: ${escapeHtml(report.cutoff.cutoffLabel)} · Semana: ${escapeHtml(report.cutoff.weekRangeLabel)}</p>
+  </div>
+  <div class="kpis">
+    <div class="kpi"><span>Programas Al Aire</span><strong>${report.kpis.alAire}</strong></div>
+    <div class="kpi"><span>Total Talentos</span><strong>${report.kpis.totalTalentos}</strong></div>
+    <div class="kpi"><span>Emisiones Semanales</span><strong>${report.kpis.emisionesSemanales}</strong></div>
+    <div class="kpi"><span>En Proceso / Pendientes</span><strong>${report.kpis.enProcesoPendientes}</strong></div>
+  </div>
+  <h2>1. Resumen de Estatus de Programas</h2>
+  ${buildTableHtml(['Estatus', 'Cantidad'], report.estatusResumen.map((r) => [r.estatus, String(r.cantidad)]))}
+  <h2>2. Avance de Campaña Publicitaria (${report.campaign.completionPct}% completado)</h2>
+  ${buildTableHtml(['Programa', 'Estatus', 'Historia', 'Feed', 'Video Promo'], report.campaign.rows.map((r) => [r.programa, r.estatus, r.historia, r.feed, r.video]))}
+  <h2>3. Parrilla Semanal</h2>
+  ${buildTableHtml(['Día', 'Horario', 'Programa', 'Estatus', 'Choque'], report.scheduleRows.map((r) => [r.dia, r.horario, r.programa, r.estatus, r.choque]))}
+  <h2>4. Talentos por Carrera / Tipo</h2>
+  ${buildTableHtml(['Carrera / Clasificación', 'Talentos'], report.talentsByCareer.map((r) => [r.carrera, String(r.total)]))}
+  <h2>5. Observaciones y Motivos</h2>
+  ${buildTableHtml(['Programa', 'Estatus', 'Observación'], report.observations.map((r) => [r.programa, r.estatus, r.observacion]))}
+</body>
+</html>`;
+}
+
+function openPrintableFallback(report) {
+  const printWin = window.open('', '_blank', 'width=980,height=740');
+  if (!printWin) {
+    showToast({
+      message: 'El navegador bloqueó la ventana de impresión. Habilita pop-ups para imprimir el informe.',
+      type: 'error',
+    });
+    return false;
+  }
+  printWin.document.open();
+  printWin.document.write(buildPrintableHtml(report));
+  printWin.document.close();
+  printWin.focus();
+  setTimeout(() => {
+    try {
+      printWin.print();
+    } catch {
+      // Usuario puede usar el botón Imprimir manualmente
+    }
+  }, 250);
+  return true;
+}
+async function generateWeeklyPdfReport() {
+  const state = getState();
+  if (!state.connected) {
+    showToast({ message: 'Conecta tu fuente de datos antes de generar el informe PDF.', type: 'warning' });
+    return { ok: false };
+  }
+
+  const report = buildWeeklyReportData(state);
+  try {
+    const JsPDF = await loadJsPdfLibraries();
+    renderWithJsPdf(JsPDF, report);
+    showToast({ message: 'Informe Semanal PDF generado y descargado.', type: 'success' });
+    return { ok: true, mode: 'jspdf' };
+  } catch {
+    const opened = openPrintableFallback(report);
+    if (opened) {
+      showToast({
+        message: 'Sin CDN disponible: se abrió la vista de impresión para guardar como PDF.',
+        type: 'info',
+      });
+    }
+    return { ok: opened, mode: 'print-fallback' };
+  }
+}
+
+
+/* --- src/screens/dashboard/dashboard.view.js --- */
+
+function renderTasksPanel(tasks) {
+  const pendingHtml = tasks.pendingPrograms.length
+    ? tasks.pendingPrograms
+        .map(
+          (p) => `
+          <li>
+            <button type="button" class="dash-list-item dash-list-item-clickable" data-dash-program-id="${escapeHtml(p.ID_Programa)}">
+              <div>
+                <span class="dash-item-title">${escapeHtml(p.Nombre_Programa)}</span>
+                <span class="dash-item-sub">${escapeHtml(p.Tipo_Programa || 'Sin tipo')}</span>
+              </div>
+              <span class="badge ${getStatusBadgeClass(p.Estatus)}">${escapeHtml(p.Estatus)}</span>
+            </button>
+          </li>`
+        )
+        .join('')
+    : '<p class="dash-empty-note">Sin programas en proceso o pendientes.</p>';
+
+  const missingAdsHtml = tasks.missingAds.length
+    ? tasks.missingAds
+        .map(
+          (item) => `
+          <li>
+            <button type="button" class="dash-list-item dash-list-item-clickable" data-dash-program-id="${escapeHtml(item.id)}">
+              <div>
+                <span class="dash-item-title">${escapeHtml(item.nombre)}</span>
+                <span class="dash-item-sub">Falta: ${escapeHtml(item.faltantes.join(', '))}</span>
+              </div>
+              <span class="badge badge--proceso">${item.faltantes.length}/3</span>
+            </button>
+          </li>`
+        )
+        .join('')
+    : '<p class="dash-empty-note">Todas las campañas están listas.</p>';
+
+  const obsHtml = tasks.observations.length
+    ? tasks.observations
+        .map(
+          (o) => `
+          <li class="dash-list-item">
+            <div>
+              <span class="dash-item-title">${escapeHtml(o.Nombre_Programa)}</span>
+              <span class="dash-item-sub">${escapeHtml(o.Observaciones_Motivo)}</span>
+            </div>
+          </li>`
+        )
+        .join('')
+    : '<p class="dash-empty-note">Sin observaciones recientes.</p>';
+
+  return `
+    <article class="dash-card">
+      <div class="dash-card-header">
+        <h2 class="dash-card-title">Tareas / Pendientes</h2>
+        <span class="dash-card-subtitle">${tasks.pendingPrograms.length + tasks.missingAds.length} ítems</span>
+      </div>
+
+      <section class="dash-task-section">
+        <div class="dash-task-heading">
+          <span>Programas por activar</span>
+          <span>${tasks.pendingPrograms.length}</span>
+        </div>
+        <ul class="dash-list">${pendingHtml}</ul>
+      </section>
+
+      <section class="dash-task-section">
+        <div class="dash-task-heading">
+          <span>Piezas publicitarias faltantes</span>
+          <span>${tasks.missingAds.length}</span>
+        </div>
+        <ul class="dash-list">${missingAdsHtml}</ul>
+      </section>
+
+      <section class="dash-task-section">
+        <div class="dash-task-heading">
+          <span>Observaciones recientes</span>
+          <span>${tasks.observations.length}</span>
+        </div>
+        <ul class="dash-list">${obsHtml}</ul>
+      </section>
+    </article>
+  `;
+}
+
+function renderStatsSvgChart(stats) {
+  const rows = stats.byCareer.slice(0, 6);
+  const maxVal = Math.max(1, ...rows.map((r) => Math.max(r.talentos, r.programas)));
+  const width = 520;
+  const height = 210;
+  const padLeft = 32;
+  const padBottom = 42;
+  const plotH = height - padBottom - 16;
+  const groupW = rows.length ? (width - padLeft - 16) / rows.length : 80;
+  const barW = Math.min(20, Math.max(10, groupW * 0.28));
+
+  const barsSvg = rows.length
+    ? rows
+        .map((r, idx) => {
+          const xBase = padLeft + idx * groupW + groupW * 0.2;
+          const hTal = (r.talentos / maxVal) * plotH;
+          const hProg = (r.programas / maxVal) * plotH;
+          const yTal = 16 + (plotH - hTal);
+          const yProg = 16 + (plotH - hProg);
+          const shortLabel = r.carrera.length > 12 ? `${r.carrera.slice(0, 11)}…` : r.carrera;
+          return `
+            <g>
+              <rect x="${xBase}" y="${yProg}" width="${barW}" height="${hProg}" rx="3" fill="var(--color-brand-primary)">
+                <title>${escapeHtml(r.carrera)}: ${r.programas} programas</title>
+              </rect>
+              <rect x="${xBase + barW + 4}" y="${yTal}" width="${barW}" height="${hTal}" rx="3" fill="var(--color-brand-accent)">
+                <title>${escapeHtml(r.carrera)}: ${r.talentos} talentos</title>
+              </rect>
+              <text x="${xBase + barW}" y="${height - 22}" text-anchor="middle" font-size="10" fill="var(--color-text-secondary)">
+                ${escapeHtml(shortLabel)}
+              </text>
+              <text x="${xBase + barW}" y="${height - 8}" text-anchor="middle" font-size="9" fill="var(--color-text-muted)">
+                ${r.programas}P / ${r.talentos}T
+              </text>
+            </g>`;
+        })
+        .join('')
+    : `<text x="${width / 2}" y="${height / 2}" text-anchor="middle" font-size="12" fill="var(--color-text-muted)">Sin datos de carreras registrados</text>`;
+
+  return `
+    <article class="dash-card">
+      <div class="dash-card-header">
+        <div>
+          <h2 class="dash-card-title">Estadísticas</h2>
+          <span class="dash-card-subtitle">${stats.totalProgramas} programas · ${stats.totalTalentos} talentos por carrera</span>
+        </div>
+        <div class="dash-legend">
+          <span class="dash-legend-item"><span class="dash-legend-dot" style="background: var(--color-brand-primary);"></span>Programas</span>
+          <span class="dash-legend-item"><span class="dash-legend-dot" style="background: var(--color-brand-accent);"></span>Talentos</span>
+        </div>
+      </div>
+      <div class="dash-svg-wrap">
+        <svg class="dash-bar-svg" viewBox="0 0 ${width} ${height}" role="img" aria-label="Estadísticas de programas y talentos por carrera">
+          <line x1="${padLeft}" y1="${16 + plotH}" x2="${width - 12}" y2="${16 + plotH}" stroke="var(--color-border-strong)" stroke-width="1" />
+          <line x1="${padLeft}" y1="16" x2="${padLeft}" y2="${16 + plotH}" stroke="var(--color-border-default)" stroke-width="1" />
+          <text x="${padLeft - 6}" y="22" text-anchor="end" font-size="10" fill="var(--color-text-muted)">${maxVal}</text>
+          <text x="${padLeft - 6}" y="${16 + plotH}" text-anchor="end" font-size="10" fill="var(--color-text-muted)">0</text>
+          ${barsSvg}
+        </svg>
+      </div>
+    </article>
+  `;
+}
+
+function renderDonutSvgChart(donut) {
+  const total = donut.items.reduce((acc, item) => acc + item.count, 0);
+  const radius = 48;
+  const circumference = 2 * Math.PI * radius;
+  let offset = 0;
+
+  const segments = total
+    ? donut.items
+        .filter((i) => i.count > 0)
+        .map((item) => {
+          const dash = (item.count / total) * circumference;
+          const seg = `<circle cx="64" cy="64" r="${radius}" fill="transparent" stroke="${item.color}" stroke-width="18" stroke-dasharray="${dash} ${circumference - dash}" stroke-dashoffset="${-offset}" transform="rotate(-90 64 64)" />`;
+          offset += dash;
+          return seg;
+        })
+        .join('')
+    : `<circle cx="64" cy="64" r="${radius}" fill="transparent" stroke="var(--color-bg-muted)" stroke-width="18" />`;
+
+  const legendHtml = donut.items
+    .map(
+      (item) => `
+      <div class="dash-donut-row">
+        <span class="dash-legend-item">
+          <span class="dash-legend-dot" style="background:${item.color};"></span>
+          <span>${escapeHtml(item.label)}</span>
+        </span>
+        <strong>${item.count}</strong>
+      </div>`
+    )
+    .join('');
+
+  return `
+    <article class="dash-card">
+      <div class="dash-card-header">
+        <h2 class="dash-card-title">Distribución</h2>
+        <div class="dash-mode-toggle" role="group" aria-label="Modo de gráfica circular">
+          <button type="button" class="dash-mode-btn ${donut.mode === 'estatus' ? 'is-active' : ''}" data-dash-donut-mode="estatus">Estatus</button>
+          <button type="button" class="dash-mode-btn ${donut.mode === 'categoria' ? 'is-active' : ''}" data-dash-donut-mode="categoria">Categoría</button>
+        </div>
+      </div>
+      <div class="dash-donut-wrap">
+        <svg class="dash-donut-svg" viewBox="0 0 128 128" role="img" aria-label="Distribución de programas">
+          ${segments}
+          <text x="64" y="61" text-anchor="middle" font-size="18" font-weight="800" fill="var(--color-text-primary)">${total}</text>
+          <text x="64" y="75" text-anchor="middle" font-size="9" fill="var(--color-text-muted)">Programas</text>
+        </svg>
+        <div class="dash-donut-list">${legendHtml || '<p class="dash-empty-note">Sin datos.</p>'}</div>
+      </div>
+    </article>
+  `;
+}
+
+function renderKpiRow(kpis) {
+  return `
+    <section class="dash-kpis-row" aria-label="Indicadores clave">
+      <article class="dash-kpi-card dash-kpi-aire">
+        <span class="dash-kpi-label">Al aire</span>
+        <strong class="dash-kpi-value">${kpis.alAire}</strong>
+        <span class="dash-kpi-meta">Programas activos en parrilla</span>
+      </article>
+      <article class="dash-kpi-card dash-kpi-talentos">
+        <span class="dash-kpi-label">Total Talentos</span>
+        <strong class="dash-kpi-value">${kpis.totalTalentos}</strong>
+        <span class="dash-kpi-meta">Locutores e invitados</span>
+      </article>
+      <article class="dash-kpi-card dash-kpi-emisiones">
+        <span class="dash-kpi-label">Emisiones semanales</span>
+        <strong class="dash-kpi-value">${kpis.emisionesSemanales}</strong>
+        <span class="dash-kpi-meta">Bloques horarios asignados</span>
+      </article>
+      <article class="dash-kpi-card dash-kpi-pendientes">
+        <span class="dash-kpi-label">En proceso / Pendientes</span>
+        <strong class="dash-kpi-value">${kpis.enProcesoPendientes}</strong>
+        <span class="dash-kpi-meta">Requieren seguimiento</span>
+      </article>
+    </section>
+  `;
+}
+
+function renderBreakdownBlock(breakdown) {
+  const maxTal = Math.max(1, ...breakdown.careers.map((c) => c.talentos));
+  const careersHtml = breakdown.careers.length
+    ? breakdown.careers
+        .slice(0, 6)
+        .map((c) => {
+          const pct = Math.round((c.talentos / maxTal) * 100);
+          return `
+            <div class="dash-bar-row">
+              <div class="dash-bar-row-head">
+                <span>${escapeHtml(c.carrera)}</span>
+                <strong>${c.talentos} tal. · ${c.programas} prog.</strong>
+              </div>
+              <div class="dash-bar-track">
+                <div class="dash-bar-fill" style="width:${pct}%"></div>
+              </div>
+            </div>`;
+        })
+        .join('')
+    : '<p class="dash-empty-note">Sin carreras registradas.</p>';
+
+  const typesHtml = breakdown.types.length
+    ? breakdown.types
+        .map(
+          (t) =>
+            `<span class="dash-type-chip"><strong>${t.count}</strong> · ${escapeHtml(t.tipo)}</span>`
+        )
+        .join('')
+    : '<p class="dash-empty-note">Sin tipos de programa.</p>';
+
+  return `
+    <article class="dash-card">
+      <div class="dash-card-header">
+        <h2 class="dash-card-title">Desglose por Carrera y Tipo</h2>
+        <span class="dash-card-subtitle">Top carreras</span>
+      </div>
+      <div class="dash-breakdown-bars">${careersHtml}</div>
+      <div class="dash-type-chips">${typesHtml}</div>
+      <div class="dash-pdf-cta">
+        <button type="button" class="btn btn-primary" data-dash-action="generate-pdf">
+          Generar Informe Semanal PDF
+        </button>
+      </div>
+    </article>
+  `;
+}
+
+function renderScheduleSummary(scheduleSummary) {
+  const todayHtml = scheduleSummary.todayBlocks.length
+    ? scheduleSummary.todayBlocks
+        .map(
+          (b) => `
+          <li>
+            <button type="button" class="dash-list-item dash-list-item-clickable" data-dash-program-id="${escapeHtml(b.ID_Programa)}">
+              <div>
+                <span class="dash-item-title">${escapeHtml(b.programaNombre)}</span>
+                <span class="dash-item-sub">${escapeHtml(b.Hora_Emision)}</span>
+              </div>
+              <span class="badge ${getStatusBadgeClass(b.estatus)}">${escapeHtml(b.estatus)}</span>
+            </button>
+          </li>`
+        )
+        .join('')
+    : `<p class="dash-empty-note">No hay emisiones pautadas para ${escapeHtml(scheduleSummary.todayName)}.</p>`;
+
+  const alertsHtml = scheduleSummary.specialAlerts.length
+    ? scheduleSummary.specialAlerts
+        .map(
+          (a) => `
+          <li>
+            <button type="button" class="dash-list-item dash-list-item-clickable" data-dash-program-id="${escapeHtml(a.ID_Programa)}">
+              <div>
+                <span class="dash-item-title">${escapeHtml(a.Nombre_Programa)}</span>
+                <span class="dash-item-sub">Límite: ${escapeHtml(formatDateShort(a.Fecha_Limite))}</span>
+              </div>
+              <span class="dash-alert-badge ${a.daysLeft <= 3 ? 'dash-alert-urgent' : ''}">
+                ${escapeHtml(a.badgeText)}
+              </span>
+            </button>
+          </li>`
+        )
+        .join('')
+    : '<p class="dash-empty-note">Sin alertas próximas en Programación Especial.</p>';
+
+  return `
+    <article class="dash-card">
+      <div class="dash-card-header">
+        <h2 class="dash-card-title">Horario Resumen</h2>
+        <span class="dash-card-subtitle">Hoy: ${escapeHtml(scheduleSummary.todayName)}</span>
+      </div>
+
+      <section class="dash-task-section">
+        <div class="dash-task-heading">
+          <span>Emisiones de hoy</span>
+          <span>${scheduleSummary.todayBlocks.length}</span>
+        </div>
+        <ul class="dash-list">${todayHtml}</ul>
+      </section>
+
+      <section class="dash-task-section">
+        <div class="dash-task-heading">
+          <span>Alertas Programación Especial</span>
+          <span>${scheduleSummary.specialAlerts.length}</span>
+        </div>
+        <ul class="dash-list">${alertsHtml}</ul>
+      </section>
+    </article>
+  `;
+}
+function renderDashboardView(vm) {
+  return `
+    <section class="dashboard-layout">
+      <aside class="dashboard-left-col">
+        ${renderTasksPanel(vm.tasks)}
+      </aside>
+      <div class="dashboard-main-col">
+        <div class="dash-charts-row">
+          ${renderStatsSvgChart(vm.stats)}
+          ${renderDonutSvgChart(vm.donut)}
+        </div>
+        ${renderKpiRow(vm.kpis)}
+        <div class="dash-bottom-row">
+          ${renderBreakdownBlock(vm.breakdown)}
+          ${renderScheduleSummary(vm.scheduleSummary)}
+        </div>
+      </div>
+    </section>
+  `;
+}
+
+
+/* --- src/screens/dashboard/dashboard.logic.js --- */
+
+
+
+
+
+const dashboardUiState = {
+  donutMode: 'estatus',
+};
+
+const ESTATUS_COLORS = {
+  'Al aire': 'var(--color-status-aire)',
+  'En proceso': 'var(--color-status-proceso)',
+  Pendientes: 'var(--color-status-pendiente)',
+  'Salió del aire': 'var(--color-status-fuera)',
+};
+
+const CATEGORY_COLORS = [
+  'var(--color-brand-primary)',
+  'var(--color-brand-accent)',
+  'var(--color-info)',
+  'var(--color-status-aire)',
+  'var(--color-status-proceso)',
+  'var(--color-status-fuera)',
+];
+
+function buildTasksViewModel(programas) {
+  const pendingPrograms = programas
+    .filter((p) => p.Estatus === 'En proceso' || p.Estatus === 'Pendientes')
+    .slice(0, 6);
+
+  const missingAds = programas
+    .map((p) => {
+      const faltantes = [];
+      if (p.Pub_Historia !== 'Publicado') faltantes.push('Historia');
+      if (p.Pub_Feed !== 'Publicado') faltantes.push('Feed');
+      if (p.Pub_Video_Promo !== 'Publicado') faltantes.push('Video');
+      return { id: p.ID_Programa, nombre: p.Nombre_Programa, faltantes };
+    })
+    .filter((item) => item.faltantes.length > 0 && item.faltantes.length <= 3)
+    .slice(0, 6);
+
+  const observations = programas
+    .filter((p) => (p.Observaciones_Motivo || '').trim() !== '')
+    .slice(0, 5);
+
+  return { pendingPrograms, missingAds, observations };
+}
+
+function buildCareerStats(programas, talentos) {
+  const careerMap = new Map();
+  const ensure = (carrera) => {
+    if (!careerMap.has(carrera)) {
+      careerMap.set(carrera, { carrera, talentos: 0, programIds: new Set() });
+    }
+    return careerMap.get(carrera);
+  };
+
+  talentos.forEach((t) => {
+    const key = (t.Carrera || '').trim() || t.Tipo_Talento || 'Sin especificar';
+    ensure(key).talentos += 1;
+  });
+
+  programas.forEach((p) => {
+    const seenCareers = new Set();
+    (p.locutores || []).forEach((loc) => {
+      const key = (loc.Carrera || '').trim() || loc.Tipo_Talento || 'Sin especificar';
+      if (!seenCareers.has(key)) {
+        seenCareers.add(key);
+        ensure(key).programIds.add(p.ID_Programa);
+      }
+    });
+  });
+
+  return Array.from(careerMap.values())
+    .map((entry) => ({
+      carrera: entry.carrera,
+      talentos: entry.talentos,
+      programas: entry.programIds.size,
+    }))
+    .sort((a, b) => b.talentos - a.talentos || b.programas - a.programas);
+}
+
+function buildDonutViewModel(programas, mode) {
+  if (mode === 'categoria') {
+    const catCounts = new Map();
+    programas.forEach((p) => {
+      const cat = (p.Categoria || '').trim() || 'Sin categoría';
+      catCounts.set(cat, (catCounts.get(cat) || 0) + 1);
+    });
+    const items = Array.from(catCounts.entries())
+      .sort((a, b) => b[1] - a[1])
+      .map(([label, count], idx) => ({
+        label,
+        count,
+        color: CATEGORY_COLORS[idx % CATEGORY_COLORS.length],
+      }));
+    return { mode, items };
+  }
+
+  const items = ESTATUS_PROGRAMA.map((label) => ({
+    label,
+    count: programas.filter((p) => p.Estatus === label).length,
+    color: ESTATUS_COLORS[label] || 'var(--color-brand-primary)',
+  }));
+  return { mode: 'estatus', items };
+}
+
+function buildTypeBreakdown(programas) {
+  const counts = new Map();
+  programas.forEach((p) => {
+    const tipo = (p.Tipo_Programa || '').trim() || 'Sin definir';
+    counts.set(tipo, (counts.get(tipo) || 0) + 1);
+  });
+  return Array.from(counts.entries())
+    .map(([tipo, count]) => ({ tipo, count }))
+    .sort((a, b) => b.count - a.count);
+}
+
+function buildScheduleSummaryViewModel(programas, horarios) {
+  const todayName = getTodayDayName();
+  const todayBlocks = horarios
+    .filter((h) => h.Dia_Semana === todayName)
+    .sort((a, b) => timeToMinutes(a.Hora_Emision) - timeToMinutes(b.Hora_Emision))
+    .map((h) => ({
+      ID_Programa: h.ID_Programa,
+      programaNombre: h.programa?.Nombre_Programa || h.ID_Programa,
+      estatus: h.programa?.Estatus || '—',
+      Hora_Emision: h.Hora_Emision,
+    }));
+
+  const nowMs = new Date().setHours(0, 0, 0, 0);
+  const msPerDay = 86400000;
+  const specialAlerts = programas
+    .filter((p) => p.Tipo_Programa === 'Programación Especial' && p.Fecha_Limite)
+    .map((p) => {
+      const limitMs = new Date(`${String(p.Fecha_Limite).slice(0, 10)}T00:00:00`).getTime();
+      const daysLeft = Math.ceil((limitMs - nowMs) / msPerDay);
+      let badgeText = `En ${daysLeft} d`;
+      if (daysLeft < 0) badgeText = 'Vencida';
+      else if (daysLeft === 0) badgeText = 'Hoy';
+      return { ...p, daysLeft, badgeText };
+    })
+    .filter((p) => !Number.isNaN(p.daysLeft) && p.daysLeft <= 14)
+    .sort((a, b) => a.daysLeft - b.daysLeft)
+    .slice(0, 5);
+
+  return { todayName, todayBlocks, specialAlerts };
+}
+
+function buildDashboardViewModel(state) {
+  const programas = selectProgramasEnriquecidos(state);
+  const talentos = selectTalentosEnriquecidos(state);
+  const horarios = selectHorariosConChoques(state);
+  const byCareer = buildCareerStats(programas, talentos);
+
+  return {
+    tasks: buildTasksViewModel(programas),
+    stats: {
+      totalProgramas: programas.length,
+      totalTalentos: talentos.length,
+      byCareer,
+    },
+    donut: buildDonutViewModel(programas, dashboardUiState.donutMode),
+    kpis: {
+      alAire: programas.filter((p) => p.Estatus === 'Al aire').length,
+      totalTalentos: talentos.length,
+      emisionesSemanales: horarios.length,
+      enProcesoPendientes: programas.filter(
+        (p) => p.Estatus === 'En proceso' || p.Estatus === 'Pendientes'
+      ).length,
+    },
+    breakdown: {
+      careers: byCareer,
+      types: buildTypeBreakdown(programas),
+    },
+    scheduleSummary: buildScheduleSummaryViewModel(programas, horarios),
+  };
+}
+function mountDashboardScreen(container) {
+  const render = () => {
+    const vm = buildDashboardViewModel(getState());
+    container.innerHTML = renderDashboardView(vm);
+  };
+
+  const handleClick = (event) => {
+    const modeBtn = event.target.closest('[data-dash-donut-mode]');
+    if (modeBtn) {
+      dashboardUiState.donutMode = modeBtn.dataset.dashDonutMode || 'estatus';
+      render();
+      return;
+    }
+
+    const pdfBtn = event.target.closest('[data-dash-action="generate-pdf"]');
+    if (pdfBtn) {
+      generateWeeklyPdfReport();
+      return;
+    }
+
+    const progBtn = event.target.closest('[data-dash-program-id]');
+    if (progBtn) {
+      navigate('programas', {
+        selectedId: progBtn.dataset.dashProgramId,
+        focusContainer: true,
+      });
+    }
+  };
+
+  container.addEventListener('click', handleClick);
+  render();
+
+  return () => {
+    container.removeEventListener('click', handleClick);
+  };
+}
+
+
+/* --- src/components/modal/talento-modal.js --- */
+
+
+
+
+
+
+function getUniqueDecanatos(catalogo, currentVal) {
+  const set = new Set(catalogo.map((c) => String(c.Decanato || '').trim()).filter(Boolean));
+  if (currentVal) set.add(currentVal);
+  return Array.from(set).sort();
+}
+
+function getCarrerasForDecanato(catalogo, decanato, currentVal) {
+  const set = new Set(
+    catalogo
+      .filter((c) => String(c.Decanato || '').trim() === String(decanato || '').trim())
+      .map((c) => String(c.Carrera || '').trim())
+      .filter(Boolean)
+  );
+  if (currentVal && decanato) set.add(currentVal);
+  return Array.from(set).sort();
+}
+
+function renderOptions(items, selected, placeholder) {
+  const opts = [`<option value="">${escapeHtml(placeholder)}</option>`];
+  items.forEach((item) => {
+    const sel = item === selected ? 'selected' : '';
+    opts.push(`<option value="${escapeHtml(item)}" ${sel}>${escapeHtml(item)}</option>`);
+  });
+  return opts.join('');
+}
+function openTalentoFormModal({ talento = null, onSaved } = {}) {
+  const state = getState();
+  const catalogo = state.data.CATALOGO_ACADEMICO || [];
+  const isEdit = Boolean(talento?.ID_Talento);
+  const initialTipo = talento?.Tipo_Talento || 'Estudiante';
+  const initialDecanato = talento?.Decanato || '';
+  const initialCarrera = talento?.Carrera || '';
+  const decanatos = getUniqueDecanatos(catalogo, initialDecanato);
+  const carreras = getCarrerasForDecanato(catalogo, initialDecanato, initialCarrera);
+
+  const bodyHtml = `
+    <form id="talento-crud-form" class="form-grid" novalidate>
+      <div class="form-field">
+        <label class="form-label" for="tal-nombre">Nombre Completo *</label>
+        <input id="tal-nombre" class="input" type="text" required value="${escapeHtml(talento?.Nombre_Completo || '')}" />
+      </div>
+
+      <div class="form-grid" style="grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));">
+        <div class="form-field">
+          <label class="form-label" for="tal-tipo">Tipo de Talento *</label>
+          <select id="tal-tipo" class="select">
+            ${TIPOS_TALENTO.map((t) => `<option value="${t}" ${t === initialTipo ? 'selected' : ''}>${t}</option>`).join('')}
+          </select>
+        </div>
+        <div class="form-field">
+          <label class="form-label" for="tal-telefono">Teléfono (+58) *</label>
+          <input id="tal-telefono" class="input" type="tel" placeholder="+58 412-1234567" value="${escapeHtml(talento?.Telefono || '')}" />
+        </div>
+      </div>
+
+      <div class="form-field">
+        <label class="form-label" for="tal-correo">Correo Electrónico</label>
+        <input id="tal-correo" class="input" type="email" placeholder="nombre@unimar.edu.ve" value="${escapeHtml(talento?.Correo_Electronico || '')}" />
+      </div>
+
+      <div id="tal-acad-block" class="form-grid" style="grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));">
+        <div class="form-field">
+          <label class="form-label" for="tal-decanato">Decanato *</label>
+          <select id="tal-decanato" class="select">
+            ${renderOptions(decanatos, initialDecanato, 'Selecciona decanato...')}
+          </select>
+        </div>
+        <div class="form-field">
+          <label class="form-label" for="tal-carrera">Carrera *</label>
+          <select id="tal-carrera" class="select">
+            ${renderOptions(carreras, initialCarrera, 'Selecciona carrera...')}
+          </select>
+        </div>
+      </div>
+
+      <div id="tal-grado-block" class="form-field">
+        <label class="form-label" for="tal-area-grado">Área / Grado Académico *</label>
+        <input id="tal-area-grado" class="input" type="text" placeholder="Ej. Magíster en Comunicación" value="${escapeHtml(talento?.Area_Grado || '')}" />
+      </div>
+
+      <p id="tal-form-error" class="form-error" role="alert" hidden></p>
+    </form>
+  `;
+
+  const footerHtml = `
+    <button type="button" class="btn btn-secondary" data-modal-close>Cancelar</button>
+    <button type="submit" form="talento-crud-form" class="btn btn-primary" id="btn-save-talento">
+      ${isEdit ? 'Guardar Cambios' : 'Registrar Talento'}
+    </button>
+  `;
+
+  openModal({
+    title: isEdit ? `Editar Talento (${talento.ID_Talento})` : 'Nuevo Talento',
+    bodyHtml,
+    footerHtml,
+    onMount: (panel, close) => {
+      const form = panel.querySelector('#talento-crud-form');
+      const tipoSel = panel.querySelector('#tal-tipo');
+      const decSel = panel.querySelector('#tal-decanato');
+      const carSel = panel.querySelector('#tal-carrera');
+      const acadBlock = panel.querySelector('#tal-acad-block');
+      const gradoBlock = panel.querySelector('#tal-grado-block');
+      const errEl = panel.querySelector('#tal-form-error');
+      const saveBtn = panel.querySelector('#btn-save-talento');
+
+      const syncConditionalFields = () => {
+        const tipo = tipoSel.value;
+        acadBlock.style.display = tipo === 'Invitado' ? 'none' : 'grid';
+        gradoBlock.style.display = tipo === 'Profesor' ? 'flex' : 'none';
+      };
+
+      decSel.addEventListener('change', () => {
+        const nextCarreras = getCarrerasForDecanato(catalogo, decSel.value, '');
+        carSel.innerHTML = renderOptions(nextCarreras, '', 'Selecciona carrera...');
+      });
+
+      tipoSel.addEventListener('change', syncConditionalFields);
+      syncConditionalFields();
+      panel.querySelector('[data-modal-close]')?.addEventListener('click', close);
+
+      form.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        errEl.hidden = true;
+
+        const draft = {
+          ID_Talento: talento?.ID_Talento || '',
+          Nombre_Completo: panel.querySelector('#tal-nombre').value,
+          Tipo_Talento: tipoSel.value,
+          Decanato: decSel.value,
+          Carrera: carSel.value,
+          Area_Grado: panel.querySelector('#tal-area-grado').value,
+          Correo_Electronico: panel.querySelector('#tal-correo').value,
+          Telefono: panel.querySelector('#tal-telefono').value,
+        };
+
+        const check = validateTalento(draft);
+        if (!check.valid) {
+          errEl.textContent = Object.values(check.errors)[0];
+          errEl.hidden = false;
+          return;
+        }
+
+        const record = { ...check.sanitized };
+        if (!record.ID_Talento) {
+          record.ID_Talento = generateNextId('TAL', getState().data.TALENTOS, 'ID_Talento');
+        }
+
+        saveBtn.disabled = true;
+        try {
+          const saved = await saveRecord('TALENTOS', record);
+          const finalRecord = saved?.ID_Talento ? saved : record;
+          dispatch({ type: 'UPSERT_RECORD', entity: 'TALENTOS', record: finalRecord, idField: 'ID_Talento' });
+          showToast({ message: isEdit ? 'Talento actualizado.' : 'Talento registrado.', type: 'success' });
+          close();
+          if (typeof onSaved === 'function') onSaved(finalRecord);
+        } catch (err) {
+          errEl.textContent = err.message || 'No se pudo guardar el talento.';
+          errEl.hidden = false;
+          saveBtn.disabled = false;
+        }
+      });
+    },
+  });
+}
+
+
+/* --- src/screens/talentos/talentos.view.js --- */
+
+function renderGroupItems(talentos, selectedId) {
+  return talentos
+    .map((tal) => {
+      const selected = tal.ID_Talento === selectedId ? 'is-selected' : '';
+      const mailIcon = tal.Correo_Electronico
+        ? '<span title="Tiene correo registrado" aria-label="Con correo" style="font-size:0.8rem;">✉</span>'
+        : '';
+      const sub = tal.Carrera || tal.Tipo_Talento;
+      return `
+        <li>
+          <button type="button" class="talento-list-item ${selected}" data-select-talento="${escapeHtml(tal.ID_Talento)}">
+            <div>
+              <div class="talento-item-name">${escapeHtml(tal.Nombre_Completo)}</div>
+              <div class="talento-item-sub">${escapeHtml(sub)} · ${tal.programasAsignados.length} prog.</div>
+            </div>
+            ${mailIcon}
+          </button>
+        </li>
+      `;
+    })
+    .join('');
+}
+
+function renderMasterList(talentos, uiState) {
+  const groupsHtml = TIPOS_TALENTO.map((tipo) => {
+    const items = talentos.filter((t) => t.Tipo_Talento === tipo);
+    if (items.length === 0) return '';
+    return `
+      <section>
+        <div class="talento-group-header">
+          <span>${escapeHtml(tipo)}</span>
+          <span class="badge badge--info">${items.length}</span>
+        </div>
+        <ul>${renderGroupItems(items, uiState.selectedId)}</ul>
+      </section>
+    `;
+  }).join('');
+
+  return `
+    <aside class="card talentos-master">
+      <div class="card-header" style="margin-bottom:0;">
+        <h2 class="card-title">Talentos (${talentos.length})</h2>
+        <button type="button" class="btn btn-primary btn-sm" id="btn-new-talento">+ Nuevo</button>
+      </div>
+      <input id="talentos-search" type="search" class="input" placeholder="Buscar por nombre o carrera..." value="${escapeHtml(uiState.search)}" aria-label="Buscar talentos" />
+      <div class="talentos-list-scroll">
+        ${groupsHtml || '<p class="form-hint">No hay talentos que coincidan con la búsqueda.</p>'}
+      </div>
+    </aside>
+  `;
+}
+
+function renderAcademicDetails(talento) {
+  if (talento.Tipo_Talento === 'Invitado') {
+    return `
+      <div>
+        <span class="talento-meta-label">Perfil</span>
+        <span class="talento-meta-value">Invitado externo (sin adscripción académica)</span>
+      </div>
+    `;
+  }
+  return `
+    <div>
+      <span class="talento-meta-label">Decanato</span>
+      <span class="talento-meta-value">${escapeHtml(talento.Decanato || '—')}</span>
+    </div>
+    <div>
+      <span class="talento-meta-label">Carrera</span>
+      <span class="talento-meta-value">${escapeHtml(talento.Carrera || '—')}</span>
+    </div>
+    ${
+      talento.Tipo_Talento === 'Profesor'
+        ? `<div>
+            <span class="talento-meta-label">Área / Grado</span>
+            <span class="talento-meta-value">${escapeHtml(talento.Area_Grado || '—')}</span>
+          </div>`
+        : ''
+    }
+  `;
+}
+
+function renderDetailPanel(talento, totalCount) {
+  if (!talento) {
+    return `
+      <section class="empty-state">
+        <h3 class="empty-state-title">Selecciona un talento</h3>
+        <p class="empty-state-desc">Elige un registro de la lista izquierda para ver su perfil, contacto y programas asignados.</p>
+      </section>
+    `;
+  }
+
+  const progsHtml =
+    talento.programasAsignados.length > 0
+      ? `<div class="talento-prog-grid">
+          ${talento.programasAsignados
+            .map(
+              (prog) => `
+              <button type="button" class="talento-prog-card hover-lift" data-goto-prog="${escapeHtml(prog.ID_Programa)}">
+                <strong style="font-size:var(--text-sm);">${escapeHtml(prog.Nombre_Programa)}</strong>
+                <span class="badge ${getStatusBadgeClass(prog.Estatus)}"><span class="badge-dot"></span>${escapeHtml(prog.Estatus)}</span>
+              </button>
+            `
+            )
+            .join('')}
+        </div>`
+      : '<p class="form-hint" style="margin-top:0.5rem;">Sin programas asignados actualmente.</p>';
+
+  return `
+    <section class="card">
+      <div class="talento-detail-header">
+        <div>
+          <span class="badge badge--info">${escapeHtml(talento.Tipo_Talento)} · ${escapeHtml(talento.ID_Talento)}</span>
+          <h2 style="font-size:var(--text-xl); margin-top:var(--space-2);">${escapeHtml(talento.Nombre_Completo)}</h2>
+        </div>
+        <div style="display:flex; gap:var(--space-2); flex-wrap:wrap;">
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-tal-prev" ${totalCount < 2 ? 'disabled' : ''} aria-label="Talento anterior">&lt;</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-tal-next" ${totalCount < 2 ? 'disabled' : ''} aria-label="Talento siguiente">&gt;</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-edit-talento">Editar</button>
+          <button type="button" class="btn btn-danger btn-sm" id="btn-delete-talento">Eliminar</button>
+        </div>
+      </div>
+
+      <div class="talento-meta-grid">
+        <div>
+          <span class="talento-meta-label">Teléfono</span>
+          <span class="talento-meta-value">
+            ${talento.Telefono ? `<a href="tel:${escapeHtml(talento.Telefono)}">${escapeHtml(talento.Telefono)}</a>` : '—'}
+          </span>
+        </div>
+        <div>
+          <span class="talento-meta-label">Correo Electrónico</span>
+          <span class="talento-meta-value">
+            ${talento.Correo_Electronico ? `<a href="mailto:${escapeHtml(talento.Correo_Electronico)}">${escapeHtml(talento.Correo_Electronico)}</a>` : '—'}
+          </span>
+        </div>
+        ${renderAcademicDetails(talento)}
+      </div>
+
+      <div style="padding-top:var(--space-4); border-top:1px solid var(--color-border-default);">
+        <h3 style="font-size:var(--text-sm); font-weight:700;">Programas Asignados (${talento.programasAsignados.length})</h3>
+        ${progsHtml}
+      </div>
+    </section>
+  `;
+}
+function renderTalentosView(container, talentos, uiState) {
+  const selected = talentos.find((t) => t.ID_Talento === uiState.selectedId) || talentos[0] || null;
+  container.innerHTML = `
+    <div class="talentos-layout">
+      ${renderMasterList(talentos, { ...uiState, selectedId: selected?.ID_Talento || null })}
+      <div>${renderDetailPanel(selected, talentos.length)}</div>
+    </div>
+  `;
+  return selected;
+}
+
+
+/* --- src/screens/talentos/talentos.logic.js --- */
+
+
+
+
+
+
+const talentosUiState = {
+  search: '',
+  selectedId: null,
+};
+
+function filterTalentos(allTalentos) {
+  const term = talentosUiState.search.trim().toLowerCase();
+  if (!term) return allTalentos;
+  return allTalentos.filter((t) =>
+    [t.Nombre_Completo, t.Tipo_Talento, t.Carrera, t.Decanato, t.ID_Talento]
+      .join(' ')
+      .toLowerCase()
+      .includes(term)
+  );
+}
+
+async function handleDeleteTalento(talento) {
+  if (talento.programasAsignados.length > 0) {
+    const names = talento.programasAsignados.map((p) => p.Nombre_Programa).join(', ');
+    showToast({
+      message: `No se puede eliminar: está asignado a ${names}.`,
+      type: 'warning',
+      duration: 5000,
+    });
+    return;
+  }
+
+  if (!window.confirm(`¿Eliminar al talento "${talento.Nombre_Completo}"?`)) return;
+
+  try {
+    await deleteRecord('TALENTOS', talento.ID_Talento);
+    dispatch({ type: 'DELETE_RECORD', entity: 'TALENTOS', id: talento.ID_Talento, idField: 'ID_Talento' });
+    talentosUiState.selectedId = null;
+    showToast({ message: 'Talento eliminado.', type: 'success' });
+  } catch (err) {
+    showToast({ message: err.message || 'No se pudo eliminar el talento.', type: 'error' });
+  }
+}
+
+function stepSelection(filtered, currentId, delta) {
+  if (filtered.length < 2) return;
+  const idx = filtered.findIndex((t) => t.ID_Talento === currentId);
+  const nextIdx = (idx + delta + filtered.length) % filtered.length;
+  talentosUiState.selectedId = filtered[nextIdx].ID_Talento;
+}
+function mountTalentosScreen(container, state, options = {}) {
+  if (options.selectedId) {
+    talentosUiState.selectedId = options.selectedId;
+  } else if (state.selectedId) {
+    talentosUiState.selectedId = state.selectedId;
+  }
+
+  const paint = () => {
+    const filtered = filterTalentos(selectTalentosEnriquecidos());
+    const selected = renderTalentosView(container, filtered, talentosUiState);
+    if (selected) talentosUiState.selectedId = selected.ID_Talento;
+
+    const searchInput = container.querySelector('#talentos-search');
+    searchInput?.addEventListener('input', (e) => {
+      talentosUiState.search = e.target.value;
+      const pos = e.target.selectionStart;
+      paint();
+      const nextInput = container.querySelector('#talentos-search');
+      if (nextInput) {
+        nextInput.focus();
+        nextInput.setSelectionRange(pos, pos);
+      }
+    });
+
+    container.querySelectorAll('[data-select-talento]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        talentosUiState.selectedId = btn.dataset.selectTalento;
+        paint();
+      });
+    });
+
+    container.querySelectorAll('[data-goto-prog]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        navigate('programas', { selectedId: btn.dataset.gotoProg, focusContainer: true });
+      });
+    });
+
+    container.querySelector('#btn-new-talento')?.addEventListener('click', () => {
+      openTalentoFormModal({
+        onSaved: (created) => {
+          talentosUiState.selectedId = created.ID_Talento;
+          paint();
+        },
+      });
+    });
+
+    if (selected) {
+      container.querySelector('#btn-edit-talento')?.addEventListener('click', () => {
+        openTalentoFormModal({ talento: selected, onSaved: paint });
+      });
+      container.querySelector('#btn-delete-talento')?.addEventListener('click', () => handleDeleteTalento(selected));
+      container.querySelector('#btn-tal-prev')?.addEventListener('click', () => {
+        stepSelection(filtered, selected.ID_Talento, -1);
+        paint();
+      });
+      container.querySelector('#btn-tal-next')?.addEventListener('click', () => {
+        stepSelection(filtered, selected.ID_Talento, 1);
+        paint();
+      });
+    }
+  };
+
+  paint();
+  return null;
+}
+
+
+/* --- src/screens/programas/programas.view.js --- */
+const FALLBACK_COVER_URI =
+  'data:image/svg+xml;utf8,' +
+  encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 180" fill="none"><rect width="320" height="180" fill="#E2E8F0"/><circle cx="160" cy="78" r="24" fill="#CBD5E1"/><circle cx="160" cy="78" r="4" fill="#64748B"/><text x="160" y="128" text-anchor="middle" fill="#64748B" font-family="sans-serif" font-size="13" font-weight="600">Sin portada</text></svg>'
+  );
+
+function getCampaignBadgeClass(val) {
+  if (val === 'Publicado') return 'badge--aire';
+  if (val === 'En proceso') return 'badge--proceso';
+  return 'badge--pendiente';
+}
+
+function renderCard(prog) {
+  const coverSrc = prog.Imagen_Portada || FALLBACK_COVER_URI;
+  const locutoresText = prog.locutores.length
+    ? prog.locutores.map((l) => l.Nombre_Completo).join(', ')
+    : 'Sin locutores asignados';
+
+  return `
+    <article class="card programa-card hover-lift" data-open-prog="${escapeHtml(prog.ID_Programa)}">
+      <div class="programa-cover">
+        <img src="${escapeHtml(coverSrc)}" alt="Portada de ${escapeHtml(prog.Nombre_Programa)}" loading="lazy" onerror="this.src='${FALLBACK_COVER_URI}'" />
+        <span class="badge ${getStatusBadgeClass(prog.Estatus)} programa-cover-badge">
+          <span class="badge-dot"></span>${escapeHtml(prog.Estatus)}
+        </span>
+      </div>
+      <div class="programa-card-body">
+        <div class="programa-chips">
+          ${prog.Categoria ? `<span class="badge badge--info">${escapeHtml(prog.Categoria)}</span>` : ''}
+          ${prog.Tipo_Programa ? `<span class="badge badge--fuera">${escapeHtml(prog.Tipo_Programa)}</span>` : ''}
+        </div>
+        <h3 class="programa-card-title">${escapeHtml(prog.Nombre_Programa)}</h3>
+        <p class="programa-card-desc">${escapeHtml(prog.Descripcion || 'Sin descripción registrada.')}</p>
+        <p class="form-hint" style="margin-top:auto;"><strong>Locutores:</strong> ${escapeHtml(locutoresText)}</p>
+        <div class="programa-chips">
+          <span class="badge ${getCampaignBadgeClass(prog.Pub_Historia)}">Hist: ${escapeHtml(prog.Pub_Historia || 'Pendiente')}</span>
+          <span class="badge ${getCampaignBadgeClass(prog.Pub_Feed)}">Feed: ${escapeHtml(prog.Pub_Feed || 'Pendiente')}</span>
+          <span class="badge ${getCampaignBadgeClass(prog.Pub_Video_Promo)}">Video: ${escapeHtml(prog.Pub_Video_Promo || 'Pendiente')}</span>
+        </div>
+      </div>
+      <div class="programa-card-footer" data-no-open>
+        <span class="form-hint">${prog.horarios.length} horario(s)</span>
+        <div style="display:flex; gap:var(--space-2);">
+          <button type="button" class="btn btn-secondary btn-sm" data-edit-prog="${escapeHtml(prog.ID_Programa)}">Editar</button>
+          <button type="button" class="btn btn-danger btn-sm" data-del-prog="${escapeHtml(prog.ID_Programa)}">Eliminar</button>
+        </div>
+      </div>
+    </article>
+  `;
+}
+function renderProgramasGridView(container, programas, uiState) {
+  const statusOptions = ESTATUS_PROGRAMA.map(
+    (st) => `<option value="${st}" ${uiState.statusFilter === st ? 'selected' : ''}>${st}</option>`
+  ).join('');
+  const catOptions = CATEGORIAS_PROGRAMA.map(
+    (cat) => `<option value="${cat}" ${uiState.catFilter === cat ? 'selected' : ''}>${cat}</option>`
+  ).join('');
+
+  container.innerHTML = `
+    <div class="programas-toolbar">
+      <div class="programas-filters">
+        <input id="prog-search" type="search" class="input" placeholder="Buscar programa o locutor..." value="${escapeHtml(uiState.search)}" aria-label="Buscar programas" />
+        <select id="prog-status-filter" class="select" aria-label="Filtrar por estatus">
+          <option value="">Todos los estatus</option>
+          ${statusOptions}
+        </select>
+        <select id="prog-cat-filter" class="select" aria-label="Filtrar por categoría">
+          <option value="">Todas las categorías</option>
+          ${catOptions}
+        </select>
+      </div>
+      <button type="button" class="btn btn-primary" id="btn-new-programa">+ Nuevo Programa</button>
+    </div>
+
+    ${
+      programas.length > 0
+        ? `<div class="programas-grid">${programas.map(renderCard).join('')}</div>`
+        : `<section class="empty-state">
+            <h3 class="empty-state-title">Sin programas para mostrar</h3>
+            <p class="empty-state-desc">Ajusta los filtros o crea un nuevo programa radial.</p>
+          </section>`
+    }
+  `;
+}
+function renderProgramaDetailView(container, prog, totalCount) {
+  const coverSrc = prog.Imagen_Portada || FALLBACK_COVER_URI;
+  const locutoresHtml = prog.locutores.length
+    ? prog.locutores
+        .map(
+          (l) => `
+          <button type="button" class="locutor-chip" data-goto-talento="${escapeHtml(l.ID_Talento)}">
+            <span>${escapeHtml(l.Nombre_Completo)}</span>
+            <span class="form-hint">(${escapeHtml(l.Tipo_Talento)})</span>
+          </button>
+        `
+        )
+        .join('')
+    : '<p class="form-hint">Sin locutores asignados.</p>';
+
+  const horariosRows = prog.horarios.length
+    ? prog.horarios
+        .map(
+          (h) => `
+          <tr>
+            <td>${escapeHtml(h.ID_Horario)}</td>
+            <td>${escapeHtml(h.Dia_Semana)}</td>
+            <td>${escapeHtml(h.Hora_Emision)}</td>
+          </tr>
+        `
+        )
+        .join('')
+    : '<tr><td colspan="3" class="form-hint">Sin horarios asignados.</td></tr>';
+
+  container.innerHTML = `
+    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:var(--space-3); margin-bottom:var(--space-4);">
+      <button type="button" class="btn btn-secondary btn-sm" id="btn-back-grid">← Volver al catálogo</button>
+      <div style="display:flex; gap:var(--space-2); flex-wrap:wrap;">
+        <button type="button" class="btn btn-secondary btn-sm" id="btn-prog-prev" ${totalCount < 2 ? 'disabled' : ''}>&lt;</button>
+        <button type="button" class="btn btn-secondary btn-sm" id="btn-prog-next" ${totalCount < 2 ? 'disabled' : ''}>&gt;</button>
+        <button type="button" class="btn btn-secondary btn-sm" data-edit-prog="${escapeHtml(prog.ID_Programa)}">Editar</button>
+        <button type="button" class="btn btn-danger btn-sm" data-del-prog="${escapeHtml(prog.ID_Programa)}">Eliminar</button>
+      </div>
+    </div>
+
+    <section class="card form-grid">
+      <div class="programa-detail-hero">
+        <div class="programa-detail-cover">
+          <img src="${escapeHtml(coverSrc)}" alt="Portada de ${escapeHtml(prog.Nombre_Programa)}" onerror="this.src='${FALLBACK_COVER_URI}'" />
+        </div>
+        <div class="form-grid" style="gap:var(--space-3);">
+          <div class="programa-chips">
+            <span class="badge ${getStatusBadgeClass(prog.Estatus)}"><span class="badge-dot"></span>${escapeHtml(prog.Estatus)}</span>
+            ${prog.Categoria ? `<span class="badge badge--info">${escapeHtml(prog.Categoria)}</span>` : ''}
+            ${prog.Tipo_Programa ? `<span class="badge badge--fuera">${escapeHtml(prog.Tipo_Programa)}</span>` : ''}
+            <span class="form-hint">${escapeHtml(prog.ID_Programa)}</span>
+          </div>
+          <h2 style="font-size:var(--text-2xl);">${escapeHtml(prog.Nombre_Programa)}</h2>
+          <p style="font-size:var(--text-sm); color:var(--color-text-secondary);">${escapeHtml(prog.Descripcion || 'Sin descripción.')}</p>
+          ${
+            prog.Observaciones_Motivo
+              ? `<p class="form-hint"><strong>Observaciones / Motivo:</strong> ${escapeHtml(prog.Observaciones_Motivo)}</p>`
+              : ''
+          }
+          ${
+            prog.Categoria === 'Programación Especial'
+              ? `<p class="form-hint"><strong>Vigencia Especial:</strong> ${formatDateShort(prog.Fecha_Inicio)} → ${formatDateShort(prog.Fecha_Limite)}</p>`
+              : ''
+          }
+          <div class="programa-chips">
+            <span class="badge ${getCampaignBadgeClass(prog.Pub_Historia)}">Historia: ${escapeHtml(prog.Pub_Historia || 'Pendiente')}</span>
+            <span class="badge ${getCampaignBadgeClass(prog.Pub_Feed)}">Feed: ${escapeHtml(prog.Pub_Feed || 'Pendiente')}</span>
+            <span class="badge ${getCampaignBadgeClass(prog.Pub_Video_Promo)}">Video Promo: ${escapeHtml(prog.Pub_Video_Promo || 'Pendiente')}</span>
+          </div>
+        </div>
+      </div>
+
+      <div>
+        <h3 style="font-size:var(--text-sm); font-weight:700; margin-bottom:var(--space-2);">Perfiles de Locutores</h3>
+        <div class="programa-chips">${locutoresHtml}</div>
+      </div>
+
+      <div>
+        <h3 style="font-size:var(--text-sm); font-weight:700; margin-bottom:var(--space-2);">Horarios de Emisión</h3>
+        <div class="table-wrap">
+          <table class="table">
+            <thead><tr><th>ID</th><th>Día</th><th>Hora</th></tr></thead>
+            <tbody>${horariosRows}</tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  `;
+}
+
+
+/* --- src/screens/programas/programas.logic.js --- */
+
+
+
+
+
+
+
+
+const programasUiState = {
+  search: '',
+  statusFilter: '',
+  catFilter: '',
+  selectedId: null,
+};
+
+function filterProgramas(list) {
+  const term = programasUiState.search.trim().toLowerCase();
+  return list.filter((p) => {
+    if (programasUiState.statusFilter && p.Estatus !== programasUiState.statusFilter) return false;
+    if (programasUiState.catFilter && p.Categoria !== programasUiState.catFilter) return false;
+    if (!term) return true;
+    const locNames = p.locutores.map((l) => l.Nombre_Completo).join(' ');
+    return [p.Nombre_Programa, p.Descripcion, p.ID_Programa, locNames].join(' ').toLowerCase().includes(term);
+  });
+}
+
+function renderLocutoresCheckboxes(talentos, selectedIds, searchTerm = '') {
+  const term = searchTerm.trim().toLowerCase();
+  const filtered = term
+    ? talentos.filter((t) => `${t.Nombre_Completo} ${t.Tipo_Talento}`.toLowerCase().includes(term))
+    : talentos;
+
+  if (filtered.length === 0) {
+    return '<p class="form-hint" style="grid-column:1/-1;">Sin talentos encontrados.</p>';
+  }
+  return filtered
+    .map((t) => {
+      const checked = selectedIds.has(t.ID_Talento) ? 'checked' : '';
+      return `
+        <label class="locutor-check-item">
+          <input type="checkbox" value="${escapeHtml(t.ID_Talento)}" ${checked} />
+          <span>${escapeHtml(t.Nombre_Completo)}</span>
+        </label>
+      `;
+    })
+    .join('');
+}
+
+function renderScheduleDraftRows(horariosDraft) {
+  if (horariosDraft.length === 0) {
+    return '<tr><td colspan="3" class="form-hint">Sin bloques horarios definidos aún.</td></tr>';
+  }
+  return horariosDraft
+    .map(
+      (h, idx) => `
+      <tr>
+        <td>${escapeHtml(h.Dia_Semana)}</td>
+        <td>${escapeHtml(h.Hora_Emision)}</td>
+        <td><button type="button" class="btn btn-ghost btn-sm" data-rm-hor="${idx}">Quitar</button></td>
+      </tr>
+    `
+    )
+    .join('');
+}
+
+function openProgramaFormModal(prog = null, onCompleted) {
+  const state = getState();
+  const isEdit = Boolean(prog?.ID_Programa);
+  const activeTipos = (state.data.CONFIG_TIPOS_PROGRAMA || []).filter(
+    (t) => String(t.Activo || 'SI').toUpperCase() !== 'NO' && String(t.Activo).toLowerCase() !== 'false'
+  );
+
+  let selectedStatus = prog?.Estatus || 'En proceso';
+  const selectedLocutores = new Set(parseEnumList(prog?.Locutores));
+  const horariosDraft = (prog?.horarios || []).map((h) => ({ ...h }));
+  const removedHorarioIds = [];
+  let pendingCoverFile = null;
+
+  const bodyHtml = `
+    <form id="programa-crud-form" class="form-grid" novalidate>
+      <div class="form-grid" style="grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));">
+        <div class="form-field">
+          <label class="form-label" for="prog-nombre">Nombre del Programa *</label>
+          <input id="prog-nombre" class="input" type="text" required value="${escapeHtml(prog?.Nombre_Programa || '')}" />
+        </div>
+        <div class="form-field">
+          <label class="form-label" for="prog-tipo">Tipo de Programa</label>
+          <select id="prog-tipo" class="select">
+            <option value="">Sin especificar</option>
+            ${activeTipos
+              .map(
+                (t) =>
+                  `<option value="${escapeHtml(t.Nombre_Tipo)}" ${prog?.Tipo_Programa === t.Nombre_Tipo ? 'selected' : ''}>${escapeHtml(t.Nombre_Tipo)}</option>`
+              )
+              .join('')}
+          </select>
+        </div>
+      </div>
+
+      <div class="form-field">
+        <label class="form-label" for="prog-desc">Descripción</label>
+        <textarea id="prog-desc" class="textarea" rows="2">${escapeHtml(prog?.Descripcion || '')}</textarea>
+      </div>
+
+      <div class="form-field">
+        <span class="form-label">Estatus *</span>
+        <div class="segmented-group" id="prog-status-group">
+          ${ESTATUS_PROGRAMA.map(
+            (st) => `<button type="button" class="segmented-btn ${selectedStatus === st ? 'is-selected' : ''}" data-status-val="${st}">${st}</button>`
+          ).join('')}
+        </div>
+      </div>
+
+      <div class="form-field">
+        <label class="form-label" for="prog-obs">Observaciones / Motivo</label>
+        <input id="prog-obs" class="input" type="text" placeholder="Motivo del estatus o notas de producción..." value="${escapeHtml(prog?.Observaciones_Motivo || '')}" />
+      </div>
+
+      <div class="form-grid" style="grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));">
+        <div class="form-field">
+          <label class="form-label" for="prog-categoria">Categoría</label>
+          <select id="prog-categoria" class="select">
+            ${CATEGORIAS_PROGRAMA.map((c) => `<option value="${c}" ${(prog?.Categoria || 'Diario / Rotativo') === c ? 'selected' : ''}>${c}</option>`).join('')}
+          </select>
+        </div>
+        <div class="form-field" id="prog-fechas-wrap" style="display:none; grid-template-columns: 1fr 1fr; gap: var(--space-2);">
+          <div>
+            <label class="form-label" for="prog-f-inicio">Fecha Inicio *</label>
+            <input id="prog-f-inicio" class="input" type="date" value="${escapeHtml(prog?.Fecha_Inicio || '')}" />
+          </div>
+          <div>
+            <label class="form-label" for="prog-f-limite">Fecha Límite *</label>
+            <input id="prog-f-limite" class="input" type="date" value="${escapeHtml(prog?.Fecha_Limite || '')}" />
+          </div>
+        </div>
+      </div>
+
+      <div class="form-field">
+        <span class="form-label">Campaña Publicitaria</span>
+        <div class="form-grid" style="grid-template-columns: repeat(3, minmax(0, 1fr));">
+          ${[
+            { id: 'pub-historia', label: 'Historia', val: prog?.Pub_Historia || 'Pendiente' },
+            { id: 'pub-feed', label: 'Feed', val: prog?.Pub_Feed || 'Pendiente' },
+            { id: 'pub-video', label: 'Video Promo', val: prog?.Pub_Video_Promo || 'Pendiente' },
+          ]
+            .map(
+              (c) => `
+              <div>
+                <label class="form-hint" for="${c.id}">${c.label}</label>
+                <select id="${c.id}" class="select">
+                  ${ESTADOS_CAMPANA.map((e) => `<option value="${e}" ${c.val === e ? 'selected' : ''}>${e}</option>`).join('')}
+                </select>
+              </div>
+            `
+            )
+            .join('')}
+        </div>
+      </div>
+
+      <div class="form-field">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <span class="form-label">Locutores</span>
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-toggle-inline-tal">+ Nuevo Talento</button>
+        </div>
+        <div class="locutores-picker">
+          <input id="loc-search" type="search" class="input" placeholder="Filtrar locutores..." />
+          <div id="loc-checkboxes" class="locutores-picker-list">
+            ${renderLocutoresCheckboxes(state.data.TALENTOS, selectedLocutores)}
+          </div>
+        </div>
+        <div id="inline-talento-box" class="card" hidden style="margin-top:var(--space-2); padding:var(--space-3); background:var(--color-bg-subtle);">
+          <strong style="font-size:var(--text-xs);">Registro rápido de talento</strong>
+          <div class="form-grid" style="grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); margin-top:var(--space-2);">
+            <input id="inl-tal-nombre" class="input" type="text" placeholder="Nombre completo *" />
+            <select id="inl-tal-tipo" class="select">${TIPOS_TALENTO.map((t) => `<option value="${t}">${t}</option>`).join('')}</select>
+            <input id="inl-tal-tel" class="input" type="tel" placeholder="+58 412-1234567 *" />
+            <input id="inl-tal-dec" class="input" type="text" placeholder="Decanato (si aplica)" />
+            <input id="inl-tal-car" class="input" type="text" placeholder="Carrera (si aplica)" />
+            <input id="inl-tal-grado" class="input" type="text" placeholder="Área/Grado (Profesor)" />
+          </div>
+          <div style="display:flex; justify-content:flex-end; gap:var(--space-2); margin-top:var(--space-2);">
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-cancel-inline-tal">Cerrar</button>
+            <button type="button" class="btn btn-primary btn-sm" id="btn-save-inline-tal">Agregar y Seleccionar</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="form-field">
+        <label class="form-label" for="prog-cover-file">Portada (imagen o URL)</label>
+        <div style="display:flex; gap:var(--space-3); align-items:center; flex-wrap:wrap;">
+          <img id="prog-cover-preview" src="${escapeHtml(prog?.Imagen_Portada || FALLBACK_COVER_URI)}" alt="Vista previa" style="width:5.5rem; height:3.1rem; object-fit:cover; border-radius:var(--radius-sm); border:1px solid var(--color-border-default);" />
+          <input id="prog-cover-file" type="file" accept="image/*" class="input" style="max-width:16rem;" />
+          <input id="prog-cover-url" type="url" class="input" placeholder="o pega URL de portada" value="${escapeHtml(prog?.Imagen_Portada || '')}" style="flex:1;" />
+        </div>
+      </div>
+
+      <div id="prog-horarios-box" class="form-field" style="display:none;">
+        <span class="form-label">Definir Horario (activo solo "Al aire")</span>
+        <div style="display:flex; gap:var(--space-2); flex-wrap:wrap;">
+          <select id="new-hor-dia" class="select" style="width:auto;">
+            ${DIAS_SEMANA.map((d) => `<option value="${d}">${d}</option>`).join('')}
+          </select>
+          <input id="new-hor-hora" class="input" type="text" placeholder="08:00 AM" style="max-width:9rem;" />
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-add-hor-draft">+ Agregar bloque</button>
+        </div>
+        <div class="table-wrap" style="margin-top:var(--space-2);">
+          <table class="table">
+            <thead><tr><th>Día</th><th>Hora</th><th></th></tr></thead>
+            <tbody id="hor-draft-body">${renderScheduleDraftRows(horariosDraft)}</tbody>
+          </table>
+        </div>
+      </div>
+
+      <p id="prog-form-error" class="form-error" role="alert" hidden></p>
+    </form>
+  `;
+
+  const footerHtml = `
+    <button type="button" class="btn btn-secondary" data-modal-close>Cancelar</button>
+    <button type="submit" form="programa-crud-form" class="btn btn-primary" id="btn-save-programa">
+      ${isEdit ? 'Guardar Programa' : 'Crear Programa'}
+    </button>
+  `;
+
+  openModal({
+    title: isEdit ? `Editar Programa (${prog.ID_Programa})` : 'Nuevo Programa',
+    size: 'lg',
+    bodyHtml,
+    footerHtml,
+    onMount: (panel, close) => {
+      const form = panel.querySelector('#programa-crud-form');
+      const errEl = panel.querySelector('#prog-form-error');
+      const catSel = panel.querySelector('#prog-categoria');
+      const fechasWrap = panel.querySelector('#prog-fechas-wrap');
+      const horariosBox = panel.querySelector('#prog-horarios-box');
+      const locListEl = panel.querySelector('#loc-checkboxes');
+      const locSearchEl = panel.querySelector('#loc-search');
+      const inlineBox = panel.querySelector('#inline-talento-box');
+
+      const syncConditionals = () => {
+        fechasWrap.style.display = catSel.value === 'Programación Especial' ? 'grid' : 'none';
+        horariosBox.style.display = selectedStatus === 'Al aire' ? 'flex' : 'none';
+      };
+
+      panel.querySelectorAll('#prog-status-group [data-status-val]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          selectedStatus = btn.dataset.statusVal;
+          panel.querySelectorAll('#prog-status-group .segmented-btn').forEach((b) => b.classList.toggle('is-selected', b === btn));
+          syncConditionals();
+        });
+      });
+
+      catSel.addEventListener('change', syncConditionals);
+      syncConditionals();
+
+      const bindLocutorCheckboxes = () => {
+        locListEl.querySelectorAll('input[type="checkbox"]').forEach((chk) => {
+          chk.addEventListener('change', () => {
+            if (chk.checked) selectedLocutores.add(chk.value);
+            else selectedLocutores.delete(chk.value);
+          });
+        });
+      };
+      bindLocutorCheckboxes();
+
+      locSearchEl.addEventListener('input', () => {
+        locListEl.innerHTML = renderLocutoresCheckboxes(getState().data.TALENTOS, selectedLocutores, locSearchEl.value);
+        bindLocutorCheckboxes();
+      });
+
+      panel.querySelector('#btn-toggle-inline-tal').addEventListener('click', () => {
+        inlineBox.hidden = !inlineBox.hidden;
+      });
+      panel.querySelector('#btn-cancel-inline-tal').addEventListener('click', () => {
+        inlineBox.hidden = true;
+      });
+
+      panel.querySelector('#btn-save-inline-tal').addEventListener('click', async () => {
+        const draftTal = {
+          ID_Talento: generateNextId('TAL', getState().data.TALENTOS, 'ID_Talento'),
+          Nombre_Completo: panel.querySelector('#inl-tal-nombre').value,
+          Tipo_Talento: panel.querySelector('#inl-tal-tipo').value,
+          Telefono: panel.querySelector('#inl-tal-tel').value,
+          Decanato: panel.querySelector('#inl-tal-dec').value,
+          Carrera: panel.querySelector('#inl-tal-car').value,
+          Area_Grado: panel.querySelector('#inl-tal-grado').value,
+          Correo_Electronico: '',
+        };
+        const check = validateTalento(draftTal);
+        if (!check.valid) {
+          errEl.textContent = Object.values(check.errors)[0];
+          errEl.hidden = false;
+          return;
+        }
+        try {
+          const saved = await saveRecord('TALENTOS', { ...check.sanitized, ID_Talento: draftTal.ID_Talento });
+          const finalTal = saved?.ID_Talento ? saved : { ...check.sanitized, ID_Talento: draftTal.ID_Talento };
+          dispatch({ type: 'UPSERT_RECORD', entity: 'TALENTOS', record: finalTal, idField: 'ID_Talento' });
+          selectedLocutores.add(finalTal.ID_Talento);
+          locListEl.innerHTML = renderLocutoresCheckboxes(getState().data.TALENTOS, selectedLocutores, locSearchEl.value);
+          bindLocutorCheckboxes();
+          inlineBox.hidden = true;
+          errEl.hidden = true;
+          showToast({ message: `Talento "${finalTal.Nombre_Completo}" agregado.`, type: 'success' });
+        } catch (err) {
+          errEl.textContent = err.message;
+          errEl.hidden = false;
+        }
+      });
+
+      panel.querySelector('#prog-cover-file').addEventListener('change', (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          pendingCoverFile = { fileName: file.name, mimeType: file.type, dataUrl: reader.result };
+          panel.querySelector('#prog-cover-preview').src = reader.result;
+        };
+        reader.readAsDataURL(file);
+      });
+
+      const refreshDraftHorarios = () => {
+        const tbody = panel.querySelector('#hor-draft-body');
+        tbody.innerHTML = renderScheduleDraftRows(horariosDraft);
+        tbody.querySelectorAll('[data-rm-hor]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const removed = horariosDraft.splice(Number(btn.dataset.rmHor), 1)[0];
+            if (removed?.ID_Horario) removedHorarioIds.push(removed.ID_Horario);
+            refreshDraftHorarios();
+          });
+        });
+      };
+      refreshDraftHorarios();
+
+      panel.querySelector('#btn-add-hor-draft').addEventListener('click', () => {
+        const dia = panel.querySelector('#new-hor-dia').value;
+        const horaRaw = panel.querySelector('#new-hor-hora').value;
+        const check = validateHorario(
+          { ID_Programa: prog?.ID_Programa || 'TEMP', Dia_Semana: dia, Hora_Emision: horaRaw },
+          getState().data.HORARIOS
+        );
+        if (check.errors.Hora_Emision) {
+          errEl.textContent = check.errors.Hora_Emision;
+          errEl.hidden = false;
+          return;
+        }
+        if (check.collision) {
+          showToast({ message: `Aviso: choque detectado el ${dia} a las ${check.normalizedHora}.`, type: 'warning' });
+        }
+        horariosDraft.push({ Dia_Semana: dia, Hora_Emision: normalizeTime12h(horaRaw) });
+        panel.querySelector('#new-hor-hora').value = '';
+        errEl.hidden = true;
+        refreshDraftHorarios();
+      });
+
+      panel.querySelector('[data-modal-close]')?.addEventListener('click', close);
+
+      form.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        errEl.hidden = true;
+        const saveBtn = panel.querySelector('#btn-save-programa');
+
+        const draft = {
+          ID_Programa: prog?.ID_Programa || '',
+          Nombre_Programa: panel.querySelector('#prog-nombre').value.trim(),
+          Descripcion: panel.querySelector('#prog-desc').value.trim(),
+          Locutores: joinEnumList(Array.from(selectedLocutores)),
+          Estatus: selectedStatus,
+          Imagen_Portada: panel.querySelector('#prog-cover-url').value.trim(),
+          Observaciones_Motivo: panel.querySelector('#prog-obs').value.trim(),
+          Tipo_Programa: panel.querySelector('#prog-tipo').value,
+          Categoria: catSel.value,
+          Fecha_Inicio: catSel.value === 'Programación Especial' ? panel.querySelector('#prog-f-inicio').value : '',
+          Fecha_Limite: catSel.value === 'Programación Especial' ? panel.querySelector('#prog-f-limite').value : '',
+          Pub_Historia: panel.querySelector('#pub-historia').value,
+          Pub_Feed: panel.querySelector('#pub-feed').value,
+          Pub_Video_Promo: panel.querySelector('#pub-video').value,
+        };
+
+        const check = validatePrograma(draft);
+        if (!check.valid) {
+          errEl.textContent = Object.values(check.errors)[0];
+          errEl.hidden = false;
+          return;
+        }
+
+        saveBtn.disabled = true;
+        try {
+          if (pendingCoverFile) {
+            const uploaded = await uploadCover(pendingCoverFile);
+            if (uploaded?.url) draft.Imagen_Portada = uploaded.url;
+          }
+          if (!draft.ID_Programa) {
+            draft.ID_Programa = generateNextId('PROG', getState().data.PROGRAMAS, 'ID_Programa');
+          }
+          const savedProg = await saveRecord('PROGRAMAS', draft);
+          const finalProg = savedProg?.ID_Programa ? savedProg : draft;
+          dispatch({ type: 'UPSERT_RECORD', entity: 'PROGRAMAS', record: finalProg, idField: 'ID_Programa' });
+
+          for (const remId of removedHorarioIds) {
+            await deleteRecord('HORARIOS', remId);
+            dispatch({ type: 'DELETE_RECORD', entity: 'HORARIOS', id: remId, idField: 'ID_Horario' });
+          }
+
+          if (finalProg.Estatus === 'Al aire') {
+            for (const h of horariosDraft) {
+              if (!h.ID_Horario) {
+                const newHor = {
+                  ID_Horario: generateNextId('HOR', getState().data.HORARIOS, 'ID_Horario'),
+                  ID_Programa: finalProg.ID_Programa,
+                  Dia_Semana: h.Dia_Semana,
+                  Hora_Emision: h.Hora_Emision,
+                };
+                const savedHor = await saveRecord('HORARIOS', newHor);
+                dispatch({ type: 'UPSERT_RECORD', entity: 'HORARIOS', record: savedHor?.ID_Horario ? savedHor : newHor, idField: 'ID_Horario' });
+              }
+            }
+          }
+
+          showToast({ message: isEdit ? 'Programa actualizado.' : 'Programa creado.', type: 'success' });
+          close();
+          onCompleted(finalProg.ID_Programa);
+        } catch (err) {
+          errEl.textContent = err.message || 'No se pudo guardar el programa.';
+          errEl.hidden = false;
+          saveBtn.disabled = false;
+        }
+      });
+    },
+  });
+}
+
+async function handleDeletePrograma(prog, onDone) {
+  if (!window.confirm(`¿Eliminar "${prog.Nombre_Programa}" y sus horarios asociados?`)) return;
+  try {
+    await deleteRecord('PROGRAMAS', prog.ID_Programa);
+    dispatch({ type: 'DELETE_RECORD', entity: 'PROGRAMAS', id: prog.ID_Programa, idField: 'ID_Programa' });
+    showToast({ message: 'Programa y horarios asociados eliminados.', type: 'success' });
+    onDone();
+  } catch (err) {
+    showToast({ message: err.message || 'Error al eliminar programa.', type: 'error' });
+  }
+}
+function mountProgramasScreen(container, state, options = {}) {
+  if (options.selectedId !== undefined) uiState.selectedId = options.selectedId;
+  else if (state.selectedId) uiState.selectedId = state.selectedId;
+
+  const paint = () => {
+    const all = selectProgramasEnriquecidos();
+    const filtered = filterProgramas(all);
+    const activeProg = uiState.selectedId ? all.find((p) => p.ID_Programa === uiState.selectedId) : null;
+
+    if (activeProg) {
+      renderProgramaDetailView(container, activeProg, all.length);
+      container.querySelector('#btn-back-grid')?.addEventListener('click', () => {
+        uiState.selectedId = null;
+        paint();
+      });
+      container.querySelector('#btn-prog-prev')?.addEventListener('click', () => {
+        const idx = all.findIndex((p) => p.ID_Programa === activeProg.ID_Programa);
+        uiState.selectedId = all[(idx - 1 + all.length) % all.length].ID_Programa;
+        paint();
+      });
+      container.querySelector('#btn-prog-next')?.addEventListener('click', () => {
+        const idx = all.findIndex((p) => p.ID_Programa === activeProg.ID_Programa);
+        uiState.selectedId = all[(idx + 1) % all.length].ID_Programa;
+        paint();
+      });
+      container.querySelectorAll('[data-goto-talento]').forEach((btn) => {
+        btn.addEventListener('click', () => navigate('talentos', { selectedId: btn.dataset.gotoTalento, focusContainer: true }));
+      });
+    } else {
+      renderProgramasGridView(container, filtered, uiState);
+
+      const searchEl = container.querySelector('#prog-search');
+      searchEl?.addEventListener('input', (e) => {
+        uiState.search = e.target.value;
+        const pos = e.target.selectionStart;
+        paint();
+        const next = container.querySelector('#prog-search');
+        if (next) {
+          next.focus();
+          next.setSelectionRange(pos, pos);
+        }
+      });
+      container.querySelector('#prog-status-filter')?.addEventListener('change', (e) => {
+        uiState.statusFilter = e.target.value;
+        paint();
+      });
+      container.querySelector('#prog-cat-filter')?.addEventListener('change', (e) => {
+        uiState.catFilter = e.target.value;
+        paint();
+      });
+      container.querySelector('#btn-new-programa')?.addEventListener('click', () => {
+        openProgramaFormModal(null, (id) => {
+          uiState.selectedId = id;
+          paint();
+        });
+      });
+      container.querySelectorAll('[data-open-prog]').forEach((card) => {
+        card.addEventListener('click', (e) => {
+          if (e.target.closest('[data-no-open]')) return;
+          uiState.selectedId = card.dataset.openProg;
+          paint();
+        });
+      });
+    }
+
+    container.querySelectorAll('[data-edit-prog]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const target = all.find((p) => p.ID_Programa === btn.dataset.editProg);
+        if (target) openProgramaFormModal(target, paint);
+      });
+    });
+
+    container.querySelectorAll('[data-del-prog]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const target = all.find((p) => p.ID_Programa === btn.dataset.delProg);
+        if (target) {
+          handleDeletePrograma(target, () => {
+            uiState.selectedId = null;
+            paint();
+          });
+        }
+      });
+    });
+  };
+
+  paint();
+  return null;
+}
+
+
+/* --- src/screens/horarios/horarios.view.js --- */
+
+function groupAndSortByDay(horarios) {
+  const byDay = new Map(DIAS_SEMANA.map((d) => [d, []]));
+  for (const h of horarios) {
+    if (byDay.has(h.Dia_Semana)) {
+      byDay.get(h.Dia_Semana).push(h);
+    }
+  }
+  for (const list of byDay.values()) {
+    list.sort((a, b) => timeToMinutes(a.Hora_Emision) - timeToMinutes(b.Hora_Emision));
+  }
+  return byDay;
+}
+
+function renderSlotCard(h) {
+  const progName = h.programa?.Nombre_Programa || h.ID_Programa;
+  const estatus = h.programa?.Estatus || 'Pendientes';
+  return `
+    <article class="horario-slot ${h.hasCollision ? 'is-collision' : ''}">
+      <div class="horario-slot-time">${escapeHtml(h.Hora_Emision)} ${h.hasCollision ? '· ⚠ Choque' : ''}</div>
+      <div class="horario-slot-prog">${escapeHtml(progName)}</div>
+      <div class="horario-slot-actions">
+        <span class="badge ${getStatusBadgeClass(estatus)}" style="font-size:0.65rem; padding:0.1rem 0.45rem;">${escapeHtml(estatus)}</span>
+        <div style="display:flex; gap:0.25rem;">
+          <button type="button" class="btn btn-ghost btn-sm" data-edit-hor="${escapeHtml(h.ID_Horario)}" title="Editar">✎</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-del-hor="${escapeHtml(h.ID_Horario)}" title="Eliminar">✕</button>
+        </div>
+      </div>
+    </article>
+  `;
+}
+
+function renderGridMode(byDay) {
+  const cols = DIAS_SEMANA.map((dia) => {
+    const items = byDay.get(dia) || [];
+    return `
+      <section class="parrilla-col">
+        <header class="parrilla-col-header">
+          <span>${escapeHtml(dia)}</span>
+          <span class="badge badge--info">${items.length}</span>
+        </header>
+        ${items.length ? items.map(renderSlotCard).join('') : '<p class="form-hint">Sin emisiones</p>'}
+      </section>
+    `;
+  }).join('');
+
+  return `<div class="parrilla-grid">${cols}</div>`;
+}
+
+function renderListMode(byDay) {
+  const sections = DIAS_SEMANA.map((dia) => {
+    const items = byDay.get(dia) || [];
+    if (items.length === 0) return '';
+    const rows = items
+      .map(
+        (h) => `
+        <tr style="${h.hasCollision ? 'background:var(--color-status-pendiente-bg);' : ''}">
+          <td><strong>${escapeHtml(h.Hora_Emision)}</strong></td>
+          <td>${escapeHtml(h.programa?.Nombre_Programa || h.ID_Programa)}</td>
+          <td>${h.hasCollision ? '<span class="badge badge--pendiente">Choque horario</span>' : '<span class="badge badge--aire">OK</span>'}</td>
+          <td style="text-align:right;">
+            <button type="button" class="btn btn-secondary btn-sm" data-edit-hor="${escapeHtml(h.ID_Horario)}">Editar</button>
+            <button type="button" class="btn btn-danger btn-sm" data-del-hor="${escapeHtml(h.ID_Horario)}">Eliminar</button>
+          </td>
+        </tr>
+      `
+      )
+      .join('');
+
+    return `
+      <section class="card" style="margin-bottom:var(--space-4);">
+        <div class="card-header">
+          <h3 class="card-title">${escapeHtml(dia)} (${items.length})</h3>
+        </div>
+        <div class="table-wrap">
+          <table class="table">
+            <thead><tr><th>Hora</th><th>Programa</th><th>Estado</th><th></th></tr></thead>
+            <tbody>${rows}</tbody>
+          </table>
+        </div>
+      </section>
+    `;
+  }).join('');
+
+  return sections || `<section class="empty-state"><h3 class="empty-state-title">Sin horarios</h3><p class="empty-state-desc">No hay bloques registrados con el filtro actual.</p></section>`;
+}
+function renderHorariosView(container, horarios, programas, uiState, totalCollisions) {
+  const byDay = groupAndSortByDay(horarios);
+  const progOptions = programas
+    .map((p) => `<option value="${escapeHtml(p.ID_Programa)}" ${uiState.progFilter === p.ID_Programa ? 'selected' : ''}>${escapeHtml(p.Nombre_Programa)}</option>`)
+    .join('');
+
+  container.innerHTML = `
+    <div class="horarios-toolbar">
+      <div class="horarios-controls">
+        <select id="hor-prog-filter" class="select" aria-label="Filtrar por programa">
+          <option value="">Todos los programas</option>
+          ${progOptions}
+        </select>
+        <label class="locutor-check-item" style="cursor:pointer;">
+          <input id="hor-only-collisions" type="checkbox" ${uiState.onlyCollisions ? 'checked' : ''} />
+          <span>Solo choques</span>
+        </label>
+        <div class="segmented-group" style="display:inline-flex;">
+          <button type="button" class="segmented-btn ${uiState.viewMode === 'grid' ? 'is-selected' : ''}" data-view-mode="grid">Parrilla</button>
+          <button type="button" class="segmented-btn ${uiState.viewMode === 'list' ? 'is-selected' : ''}" data-view-mode="list">Lista por día</button>
+        </div>
+      </div>
+      <button type="button" class="btn btn-primary" id="btn-quick-horarios">+ Carga Rápida</button>
+    </div>
+
+    ${
+      totalCollisions > 0
+        ? `<div class="horarios-collision-banner" role="alert">
+            <span>Se detectaron <strong>${totalCollisions}</strong> bloque(s) con choque de horario (mismo día y hora).</span>
+          </div>`
+        : ''
+    }
+
+    ${uiState.viewMode === 'grid' ? renderGridMode(byDay) : renderListMode(byDay)}
+  `;
+}
+
+
+/* --- src/screens/horarios/horarios.logic.js --- */
+
+
+
+
+
+
+
+const horariosUiState = {
+  viewMode: 'grid',
+  progFilter: '',
+  onlyCollisions: false,
+};
+
+function openQuickHorariosModal(existingHorario = null, onDone) {
+  const state = getState();
+  const programas = state.data.PROGRAMAS || [];
+  const isEdit = Boolean(existingHorario?.ID_Horario);
+
+  if (programas.length === 0) {
+    showToast({ message: 'Primero crea al menos un programa para asignar horarios.', type: 'warning' });
+    return;
+  }
+
+  const progOptions = programas
+    .map(
+      (p) =>
+        `<option value="${escapeHtml(p.ID_Programa)}" ${existingHorario?.ID_Programa === p.ID_Programa ? 'selected' : ''}>${escapeHtml(p.Nombre_Programa)} (${escapeHtml(p.Estatus)})</option>`
+    )
+    .join('');
+
+  const daysHtml = isEdit
+    ? `<select id="hor-single-dia" class="select">${DIAS_SEMANA.map(
+        (d) => `<option value="${d}" ${existingHorario.Dia_Semana === d ? 'selected' : ''}>${d}</option>`
+      ).join('')}</select>`
+    : `<div class="dias-check-grid">${DIAS_SEMANA.map(
+        (d) => `<label class="dias-check-item"><input type="checkbox" name="hor-dias" value="${d}" /><span>${d}</span></label>`
+      ).join('')}</div>`;
+
+  openModal({
+    title: isEdit ? `Editar Horario (${existingHorario.ID_Horario})` : 'Carga Rápida de Horarios',
+    bodyHtml: `
+      <form id="hor-modal-form" class="form-grid" novalidate>
+        <div class="form-field">
+          <label class="form-label" for="hor-prog-sel">Programa *</label>
+          <select id="hor-prog-sel" class="select">${progOptions}</select>
+        </div>
+        <div class="form-field">
+          <span class="form-label">${isEdit ? 'Día *' : 'Días de emisión *'}</span>
+          ${daysHtml}
+        </div>
+        <div class="form-field">
+          <label class="form-label" for="hor-hora-inp">Hora de emisión (hh:mm AM/PM) *</label>
+          <input id="hor-hora-inp" class="input" type="text" placeholder="08:30 AM" value="${escapeHtml(existingHorario?.Hora_Emision || '')}" />
+        </div>
+        <p id="hor-form-err" class="form-error" role="alert" hidden></p>
+      </form>
+    `,
+    footerHtml: `
+      <button type="button" class="btn btn-secondary" data-modal-close>Cancelar</button>
+      <button type="submit" form="hor-modal-form" class="btn btn-primary" id="btn-save-hor">Guardar</button>
+    `,
+    onMount: (panel, close) => {
+      const form = panel.querySelector('#hor-modal-form');
+      const errEl = panel.querySelector('#hor-form-err');
+      const saveBtn = panel.querySelector('#btn-save-hor');
+      panel.querySelector('[data-modal-close]')?.addEventListener('click', close);
+
+      form.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        errEl.hidden = true;
+        const idProg = panel.querySelector('#hor-prog-sel').value;
+        const horaRaw = panel.querySelector('#hor-hora-inp').value;
+        const selectedDays = isEdit
+          ? [panel.querySelector('#hor-single-dia').value]
+          : Array.from(panel.querySelectorAll('input[name="hor-dias"]:checked')).map((c) => c.value);
+
+        if (selectedDays.length === 0) {
+          errEl.textContent = 'Selecciona al menos un día.';
+          errEl.hidden = false;
+          return;
+        }
+
+        const existingAll = getState().data.HORARIOS;
+        const recordsToSave = [];
+        let collisionCount = 0;
+
+        for (const dia of selectedDays) {
+          const draft = {
+            ID_Horario: existingHorario?.ID_Horario || '',
+            ID_Programa: idProg,
+            Dia_Semana: dia,
+            Hora_Emision: horaRaw,
+          };
+          const check = validateHorario(draft, existingAll);
+          if (!check.valid) {
+            errEl.textContent = Object.values(check.errors)[0];
+            errEl.hidden = false;
+            return;
+          }
+          if (check.collision) collisionCount += 1;
+          recordsToSave.push({ ...draft, Hora_Emision: check.normalizedHora });
+        }
+
+        saveBtn.disabled = true;
+        try {
+          for (const rec of recordsToSave) {
+            if (!rec.ID_Horario) {
+              rec.ID_Horario = generateNextId('HOR', getState().data.HORARIOS, 'ID_Horario');
+            }
+            const saved = await saveRecord('HORARIOS', rec);
+            const finalRec = saved?.ID_Horario ? saved : rec;
+            dispatch({ type: 'UPSERT_RECORD', entity: 'HORARIOS', record: finalRec, idField: 'ID_Horario' });
+          }
+          if (collisionCount > 0) {
+            showToast({ message: `Guardado con ${collisionCount} choque(s) de horario detectado(s).`, type: 'warning', duration: 5000 });
+          } else {
+            showToast({ message: 'Horario(s) guardado(s).', type: 'success' });
+          }
+          close();
+          onDone();
+        } catch (err) {
+          errEl.textContent = err.message || 'No se pudo guardar el horario.';
+          errEl.hidden = false;
+          saveBtn.disabled = false;
+        }
+      });
+    },
+  });
+}
+function mountHorariosScreen(container) {
+  const paint = () => {
+    const all = selectHorariosConChoques();
+    const totalCollisions = all.filter((h) => h.hasCollision).length;
+    const filtered = all.filter((h) => {
+      if (horariosUiState.progFilter && h.ID_Programa !== horariosUiState.progFilter) return false;
+      if (horariosUiState.onlyCollisions && !h.hasCollision) return false;
+      return true;
+    });
+
+    renderHorariosView(container, filtered, getState().data.PROGRAMAS, horariosUiState, totalCollisions);
+
+    container.querySelector('#hor-prog-filter')?.addEventListener('change', (e) => {
+      horariosUiState.progFilter = e.target.value;
+      paint();
+    });
+    container.querySelector('#hor-only-collisions')?.addEventListener('change', (e) => {
+      horariosUiState.onlyCollisions = e.target.checked;
+      paint();
+    });
+    container.querySelectorAll('[data-view-mode]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        horariosUiState.viewMode = btn.dataset.viewMode;
+        paint();
+      });
+    });
+    container.querySelector('#btn-quick-horarios')?.addEventListener('click', () => {
+      openQuickHorariosModal(null, paint);
+    });
+    container.querySelectorAll('[data-edit-hor]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const target = all.find((h) => h.ID_Horario === btn.dataset.editHor);
+        if (target) openQuickHorariosModal(target, paint);
+      });
+    });
+    container.querySelectorAll('[data-del-hor]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const id = btn.dataset.delHor;
+        if (!window.confirm(`¿Eliminar bloque horario ${id}?`)) return;
+        try {
+          await deleteRecord('HORARIOS', id);
+          dispatch({ type: 'DELETE_RECORD', entity: 'HORARIOS', id, idField: 'ID_Horario' });
+          showToast({ message: 'Horario eliminado.', type: 'success' });
+          paint();
+        } catch (err) {
+          showToast({ message: err.message || 'No se pudo eliminar.', type: 'error' });
+        }
+      });
+    });
+  };
+
+  paint();
+  return null;
+}
+
+
+/* --- src/screens/configuracion/configuracion.view.js --- */
+
+function renderTiposCard(tipos) {
+  const rows = tipos.length
+    ? tipos
+        .map((t) => {
+          const isActive = String(t.Activo || 'SI').toUpperCase() !== 'NO' && String(t.Activo).toLowerCase() !== 'false';
+          return `
+            <tr>
+              <td><code>${escapeHtml(t.ID_Tipo)}</code></td>
+              <td><strong>${escapeHtml(t.Nombre_Tipo)}</strong></td>
+              <td>
+                <span class="badge ${isActive ? 'badge--aire' : 'badge--fuera'}">${isActive ? 'Activo' : 'Inactivo'}</span>
+              </td>
+              <td class="config-row-actions">
+                <button type="button" class="btn btn-secondary btn-sm" data-edit-tipo="${escapeHtml(t.ID_Tipo)}">Editar</button>
+                <button type="button" class="btn btn-danger btn-sm" data-del-tipo="${escapeHtml(t.ID_Tipo)}">Eliminar</button>
+              </td>
+            </tr>
+          `;
+        })
+        .join('')
+    : '<tr><td colspan="4" class="form-hint">No hay tipos de programa configurados.</td></tr>';
+
+  return `
+    <section class="card">
+      <div class="card-header">
+        <div>
+          <h2 class="card-title">Tipos de Programa</h2>
+          <p class="form-hint">Catálogo dinámico para <code>CONFIG_TIPOS_PROGRAMA</code></p>
+        </div>
+        <button type="button" class="btn btn-primary btn-sm" id="btn-new-tipo">+ Nuevo Tipo</button>
+      </div>
+      <div class="table-wrap">
+        <table class="table">
+          <thead><tr><th>ID</th><th>Nombre</th><th>Estado</th><th></th></tr></thead>
+          <tbody>${rows}</tbody>
+        </table>
+      </div>
+    </section>
+  `;
+}
+
+function renderCatalogoCard(catalogo) {
+  const rows = catalogo.length
+    ? catalogo
+        .map((c, idx) => {
+          const key = `${c.Decanato}||${c.Carrera}`;
+          return `
+            <tr>
+              <td>${escapeHtml(c.Decanato)}</td>
+              <td><strong>${escapeHtml(c.Carrera)}</strong></td>
+              <td class="config-row-actions">
+                <button type="button" class="btn btn-secondary btn-sm" data-edit-cat="${idx}">Editar</button>
+                <button type="button" class="btn btn-danger btn-sm" data-del-cat="${escapeHtml(key)}">Eliminar</button>
+              </td>
+            </tr>
+          `;
+        })
+        .join('')
+    : '<tr><td colspan="3" class="form-hint">No hay carreras registradas en el catálogo académico.</td></tr>';
+
+  return `
+    <section class="card">
+      <div class="card-header">
+        <div>
+          <h2 class="card-title">Catálogo Académico</h2>
+          <p class="form-hint">Decanatos y carreras para cascada de Talentos (<code>CATALOGO_ACADEMICO</code>)</p>
+        </div>
+        <button type="button" class="btn btn-primary btn-sm" id="btn-new-cat">+ Nueva Carrera</button>
+      </div>
+      <div class="table-wrap">
+        <table class="table">
+          <thead><tr><th>Decanato</th><th>Carrera</th><th></th></tr></thead>
+          <tbody>${rows}</tbody>
+        </table>
+      </div>
+    </section>
+  `;
+}
+function renderConfiguracionView(container, tipos, catalogo) {
+  container.innerHTML = `
+    <div class="config-grid">
+      ${renderTiposCard(tipos)}
+      ${renderCatalogoCard(catalogo)}
+    </div>
+  `;
+}
+
+
+/* --- src/screens/configuracion/configuracion.logic.js --- */
+
+
+
+
+
+
+function openTipoModal(existing = null, onDone) {
+  const isEdit = Boolean(existing?.ID_Tipo);
+  const currentActivo = existing ? String(existing.Activo || 'SI').toUpperCase() !== 'NO' : true;
+
+  openModal({
+    title: isEdit ? `Editar Tipo (${existing.ID_Tipo})` : 'Nuevo Tipo de Programa',
+    bodyHtml: `
+      <form id="tipo-form" class="form-grid" novalidate>
+        <div class="form-field">
+          <label class="form-label" for="tipo-nombre">Nombre del Tipo *</label>
+          <input id="tipo-nombre" class="input" type="text" required placeholder="Ej. Informativo, Cultural, Deportivo" value="${escapeHtml(existing?.Nombre_Tipo || '')}" />
+        </div>
+        <div class="form-field">
+          <label class="form-label" for="tipo-activo">Estado</label>
+          <select id="tipo-activo" class="select">
+            <option value="SI" ${currentActivo ? 'selected' : ''}>Activo (SI)</option>
+            <option value="NO" ${!currentActivo ? 'selected' : ''}>Inactivo (NO)</option>
+          </select>
+        </div>
+        <p id="tipo-err" class="form-error" role="alert" hidden></p>
+      </form>
+    `,
+    footerHtml: `
+      <button type="button" class="btn btn-secondary" data-modal-close>Cancelar</button>
+      <button type="submit" form="tipo-form" class="btn btn-primary" id="btn-save-tipo">Guardar</button>
+    `,
+    onMount: (panel, close) => {
+      const form = panel.querySelector('#tipo-form');
+      const errEl = panel.querySelector('#tipo-err');
+      panel.querySelector('[data-modal-close]')?.addEventListener('click', close);
+
+      form.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        const nombre = panel.querySelector('#tipo-nombre').value.trim();
+        if (!nombre) {
+          errEl.textContent = 'El nombre del tipo es obligatorio.';
+          errEl.hidden = false;
+          return;
+        }
+        const record = {
+          ID_Tipo: existing?.ID_Tipo || generateNextId('TIPO', getState().data.CONFIG_TIPOS_PROGRAMA, 'ID_Tipo'),
+          Nombre_Tipo: nombre,
+          Activo: panel.querySelector('#tipo-activo').value,
+        };
+        try {
+          const saved = await saveRecord('CONFIG_TIPOS_PROGRAMA', record);
+          const finalRec = saved?.ID_Tipo ? saved : record;
+          dispatch({ type: 'UPSERT_RECORD', entity: 'CONFIG_TIPOS_PROGRAMA', record: finalRec, idField: 'ID_Tipo' });
+          showToast({ message: 'Tipo de programa guardado.', type: 'success' });
+          close();
+          onDone();
+        } catch (err) {
+          errEl.textContent = err.message || 'No se pudo guardar.';
+          errEl.hidden = false;
+        }
+      });
+    },
+  });
+}
+
+function openCatalogoModal(existing = null, onDone) {
+  const isEdit = Boolean(existing);
+  openModal({
+    title: isEdit ? 'Editar Carrera Académica' : 'Nueva Carrera en Catálogo',
+    bodyHtml: `
+      <form id="cat-form" class="form-grid" novalidate>
+        <div class="form-field">
+          <label class="form-label" for="cat-decanato">Decanato *</label>
+          <input id="cat-decanato" class="input" type="text" required placeholder="Ej. Ingeniería y Tecnología" value="${escapeHtml(existing?.Decanato || '')}" />
+        </div>
+        <div class="form-field">
+          <label class="form-label" for="cat-carrera">Carrera *</label>
+          <input id="cat-carrera" class="input" type="text" required placeholder="Ej. Ingeniería de Sistemas" value="${escapeHtml(existing?.Carrera || '')}" />
+        </div>
+        <p id="cat-err" class="form-error" role="alert" hidden></p>
+      </form>
+    `,
+    footerHtml: `
+      <button type="button" class="btn btn-secondary" data-modal-close>Cancelar</button>
+      <button type="submit" form="cat-form" class="btn btn-primary">Guardar</button>
+    `,
+    onMount: (panel, close) => {
+      const form = panel.querySelector('#cat-form');
+      const errEl = panel.querySelector('#cat-err');
+      panel.querySelector('[data-modal-close]')?.addEventListener('click', close);
+
+      form.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        const decanato = panel.querySelector('#cat-decanato').value.trim();
+        const carrera = panel.querySelector('#cat-carrera').value.trim();
+        if (!decanato || !carrera) {
+          errEl.textContent = 'Decanato y Carrera son obligatorios.';
+          errEl.hidden = false;
+          return;
+        }
+
+        const record = {
+          Decanato: decanato,
+          Carrera: carrera,
+          _origDecanato: existing?.Decanato || decanato,
+          _origCarrera: existing?.Carrera || carrera,
+          _rowKey: `${decanato}||${carrera}`,
+        };
+
+        try {
+          await saveRecord('CATALOGO_ACADEMICO', record);
+          const current = getState().data.CATALOGO_ACADEMICO.filter(
+            (c) => !(c.Decanato === record._origDecanato && c.Carrera === record._origCarrera)
+          );
+          current.push({ Decanato: decanato, Carrera: carrera, _rowKey: record._rowKey });
+          const st = getState();
+          dispatch({
+            type: 'SET_DATASET',
+            connected: st.connected,
+            mode: st.mode,
+            isLocalOverlay: st.isLocalOverlay,
+            data: { ...st.data, CATALOGO_ACADEMICO: current },
+          });
+          showToast({ message: 'Catálogo académico actualizado.', type: 'success' });
+          close();
+          onDone();
+        } catch (err) {
+          errEl.textContent = err.message || 'No se pudo guardar.';
+          errEl.hidden = false;
+        }
+      });
+    },
+  });
+}
+function mountConfiguracionScreen(container) {
+  const paint = () => {
+    const state = getState();
+    const tipos = state.data.CONFIG_TIPOS_PROGRAMA || [];
+    const catalogo = (state.data.CATALOGO_ACADEMICO || []).map((c) => ({
+      ...c,
+      _rowKey: c._rowKey || `${c.Decanato}||${c.Carrera}`,
+    }));
+
+    renderConfiguracionView(container, tipos, catalogo);
+
+    container.querySelector('#btn-new-tipo')?.addEventListener('click', () => openTipoModal(null, paint));
+    container.querySelectorAll('[data-edit-tipo]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const target = tipos.find((t) => t.ID_Tipo === btn.dataset.editTipo);
+        if (target) openTipoModal(target, paint);
+      });
+    });
+    container.querySelectorAll('[data-del-tipo]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const id = btn.dataset.delTipo;
+        if (!window.confirm(`¿Eliminar tipo de programa ${id}?`)) return;
+        try {
+          await deleteRecord('CONFIG_TIPOS_PROGRAMA', id);
+          dispatch({ type: 'DELETE_RECORD', entity: 'CONFIG_TIPOS_PROGRAMA', id, idField: 'ID_Tipo' });
+          showToast({ message: 'Tipo eliminado.', type: 'success' });
+          paint();
+        } catch (err) {
+          showToast({ message: err.message, type: 'error' });
+        }
+      });
+    });
+
+    container.querySelector('#btn-new-cat')?.addEventListener('click', () => openCatalogoModal(null, paint));
+    container.querySelectorAll('[data-edit-cat]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const target = catalogo[Number(btn.dataset.editCat)];
+        if (target) openCatalogoModal(target, paint);
+      });
+    });
+    container.querySelectorAll('[data-del-cat]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const key = btn.dataset.delCat;
+        if (!window.confirm('¿Eliminar esta carrera del catálogo académico?')) return;
+        try {
+          await deleteRecord('CATALOGO_ACADEMICO', key);
+          const [dec, car] = key.split('||');
+          const st = getState();
+          const nextCatalogo = st.data.CATALOGO_ACADEMICO.filter(
+            (c) => !(c.Decanato === dec && c.Carrera === car)
+          );
+          dispatch({
+            type: 'SET_DATASET',
+            connected: st.connected,
+            mode: st.mode,
+            isLocalOverlay: st.isLocalOverlay,
+            data: { ...st.data, CATALOGO_ACADEMICO: nextCatalogo },
+          });
+          showToast({ message: 'Carrera eliminada del catálogo.', type: 'success' });
+          paint();
+        } catch (err) {
+          showToast({ message: err.message, type: 'error' });
+        }
+      });
+    });
+  };
+
+  paint();
+  return null;
+}
+
+
+/* --- src/main.js --- */
+
+
+
+
+
+
+
+
+
+
+
+
+
+function getModeStatusLabel(state) {
+  if (!state.connected) return { text: 'Sin conexión', cls: 'mode-pill--disconnected' };
+  if (state.mode === 'gas-native') return { text: 'Producción GAS', cls: 'mode-pill--connected' };
+  if (state.mode === 'gas-bridge') return { text: 'Puente GAS', cls: 'mode-pill--connected' };
+  return { text: 'CSV (Cambios locales)', cls: 'mode-pill--local' };
+}
+
+function renderTopbar(state) {
+  const topbar = document.getElementById('topbar-root');
+  if (!topbar) return;
+
+  const routeTitle = ROUTES[state.route]?.label || 'Unimar Radio Global';
+  const status = getModeStatusLabel(state);
+
+  topbar.innerHTML = `
+    <div class="topbar-title-group">
+      <h1 class="topbar-title">${escapeHtml(routeTitle)}</h1>
+    </div>
+    <div class="topbar-meta">
+      <button type="button" class="mode-pill ${status.cls}" id="btn-topbar-conn" title="Configurar conexión de datos">
+        <span class="mode-pill-dot" aria-hidden="true"></span>
+        <span>${escapeHtml(status.text)}</span>
+      </button>
+    </div>
+  `;
+
+  topbar.querySelector('#btn-topbar-conn')?.addEventListener('click', handleOpenConnection);
+}
+
+function renderEmptyUnconnectedState(container) {
+  container.innerHTML = `
+    <section class="empty-state">
+      <div class="empty-state-icon" aria-hidden="true">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/>
+          <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>
+        </svg>
+      </div>
+      <h2 class="empty-state-title">Conecta una fuente de datos para comenzar</h2>
+      <p class="empty-state-desc">
+        No hay datos precargados ni URLs fijas. Conecta tu Web App de Google Apps Script (<code>/exec</code>)
+        o pega las URLs CSV publicadas de <strong>PARRILLA DE PROGRAMACION DATA</strong> para cargar tus registros reales.
+      </p>
+      <button type="button" class="btn btn-primary" id="btn-empty-connect">Configurar Conexión de Datos</button>
+    </section>
+  `;
+  container.querySelector('#btn-empty-connect')?.addEventListener('click', handleOpenConnection);
+}
+
+function renderLoadingSkeleton(container) {
+  container.innerHTML = `
+    <div class="form-grid">
+      <div class="skeleton skeleton-line" style="width: 35%"></div>
+      <div class="skeleton skeleton-card"></div>
+      <div class="skeleton skeleton-card"></div>
+    </div>
+  `;
+}
+
+function renderPlaceholderScreen(container, state) {
+  if (state.loading) {
+    renderLoadingSkeleton(container);
+    return;
+  }
+  if (!state.connected) {
+    renderEmptyUnconnectedState(container);
+    return;
+  }
+
+  const d = state.data;
+  const routeLabel = ROUTES[state.route]?.label || state.route;
+  container.innerHTML = `
+    <section class="card">
+      <div class="card-header">
+        <h2 class="card-title">${escapeHtml(routeLabel)} — Base conectada</h2>
+        <span class="badge badge--aire"><span class="badge-dot"></span>Datos cargados</span>
+      </div>
+      <p class="form-hint" style="margin-bottom: 1rem;">
+        Conexión activa en modo <strong>${escapeHtml(state.mode)}</strong>${state.isLocalOverlay ? ' (los cambios de prueba se guardan localmente en tu navegador)' : ''}.
+        Módulo visual completo disponible en el siguiente lote.
+      </p>
+      <div class="table-wrap">
+        <table class="table">
+          <thead>
+            <tr>
+              <th>Pestaña</th>
+              <th>Registros cargados</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><td>PROGRAMAS</td><td>${d.PROGRAMAS.length}</td></tr>
+            <tr><td>TALENTOS</td><td>${d.TALENTOS.length}</td></tr>
+            <tr><td>HORARIOS</td><td>${d.HORARIOS.length}</td></tr>
+            <tr><td>CATALOGO_ACADEMICO</td><td>${d.CATALOGO_ACADEMICO.length}</td></tr>
+            <tr><td>CONFIG_TIPOS_PROGRAMA</td><td>${d.CONFIG_TIPOS_PROGRAMA.length}</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  `;
+}
+
+function withConnectionGuard(screenMount) {
+  return (container, state, options) => {
+    if (state.loading) {
+      renderLoadingSkeleton(container);
+      return null;
+    }
+    if (!state.connected) {
+      renderEmptyUnconnectedState(container);
+      return null;
+    }
+    return screenMount(container, state, options);
+  };
+}
+
+async function syncData() {
+  dispatch({ type: 'SET_LOADING', loading: true });
+  try {
+    const result = await getInitialData();
+    dispatch({ type: 'SET_DATASET', ...result });
+    if (result.connected) {
+      showToast({ message: 'Datos sincronizados correctamente.', type: 'success' });
+    }
+  } catch (err) {
+    dispatch({ type: 'SET_ERROR', error: err.message });
+    showToast({ message: err.message || 'Error al sincronizar.', type: 'error', duration: 5000 });
+  }
+}
+
+function handleOpenConnection() {
+  openConnectionModal({ onSaved: syncData });
+}
+
+function renderShell(state) {
+  renderSidebar(document.getElementById('sidebar-root'), state, {
+    onNavigate: (route) => navigate(route, { focusContainer: true }),
+    onPdf: () => {
+      generateWeeklyPdfReport();
+    },
+    onSync: syncData,
+    onOpenConnection: handleOpenConnection,
+  });
+  renderTopbar(state);
+}
+
+function bootstrap() {
+  Object.keys(ROUTES).forEach((routeId) => {
+    registerScreen(routeId, renderPlaceholderScreen);
+  });
+  registerScreen('dashboard', withConnectionGuard(mountDashboardScreen));
+  registerScreen('talentos', withConnectionGuard(mountTalentosScreen));
+  registerScreen('programas', withConnectionGuard(mountProgramasScreen));
+  registerScreen('horarios', withConnectionGuard(mountHorariosScreen));
+  registerScreen('configuracion', withConnectionGuard(mountConfiguracionScreen));
+
+  subscribe((state) => {
+    renderShell(state);
+    renderActiveRoute();
+  });
+
+  renderShell(getState());
+  initRouter();
+  syncData();
+}
+
+document.addEventListener('DOMContentLoaded', bootstrap);
+
+
+})();
+</script>

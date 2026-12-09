@@ -1,0 +1,347 @@
+const CONNECTION_KEY = 'unimar_radio_connection_v1';
+const CSV_OVERLAY_KEY = 'unimar_radio_csv_overlay_v1';
+
+export const SCHEMA_ENTITIES = [
+  'PROGRAMAS',
+  'TALENTOS',
+  'HORARIOS',
+  'CATALOGO_ACADEMICO',
+  'CONFIG_TIPOS_PROGRAMA',
+];
+
+export function createEmptyDataset() {
+  return {
+    PROGRAMAS: [],
+    TALENTOS: [],
+    HORARIOS: [],
+    CATALOGO_ACADEMICO: [],
+    CONFIG_TIPOS_PROGRAMA: [],
+  };
+}
+
+function isNativeGasEnvironment() {
+  return (
+    typeof window !== 'undefined' &&
+    typeof window.google !== 'undefined' &&
+    Boolean(window.google?.script?.run)
+  );
+}
+
+export function getConnectionConfig() {
+  if (isNativeGasEnvironment()) {
+    return { mode: 'gas-native', bridgeUrl: '', bridgeToken: '', primaryUrl: '', csvUrls: {} };
+  }
+  try {
+    const raw = localStorage.getItem(CONNECTION_KEY);
+    if (!raw) return { mode: 'unconfigured', bridgeUrl: '', bridgeToken: '', primaryUrl: '', csvUrls: {} };
+    const parsed = JSON.parse(raw);
+    return {
+      mode: parsed.mode || 'unconfigured',
+      bridgeUrl: parsed.bridgeUrl || '',
+      bridgeToken: parsed.bridgeToken || '',
+      primaryUrl: parsed.primaryUrl || parsed.bridgeUrl || '',
+      csvUrls: parsed.csvUrls || {},
+    };
+  } catch {
+    return { mode: 'unconfigured', bridgeUrl: '', bridgeToken: '', primaryUrl: '', csvUrls: {} };
+  }
+}
+
+export function saveConnectionConfig(config) {
+  const payload = {
+    mode: config.mode || 'unconfigured',
+    bridgeUrl: String(config.bridgeUrl || '').trim(),
+    bridgeToken: String(config.bridgeToken || '').trim(),
+    primaryUrl: String(config.primaryUrl || '').trim(),
+    csvUrls: config.csvUrls || {},
+  };
+  localStorage.setItem(CONNECTION_KEY, JSON.stringify(payload));
+  if (payload.mode !== 'csv') {
+    localStorage.removeItem(CSV_OVERLAY_KEY);
+  }
+  return payload;
+}
+
+export function clearConnectionConfig() {
+  localStorage.removeItem(CONNECTION_KEY);
+  localStorage.removeItem(CSV_OVERLAY_KEY);
+  return getConnectionConfig();
+}
+
+export function resetLocalOverlay() {
+  localStorage.removeItem(CSV_OVERLAY_KEY);
+}
+
+function runGasNative(methodName, ...args) {
+  return new Promise((resolve, reject) => {
+    window.google.script.run
+      .withSuccessHandler(resolve)
+      .withFailureHandler((err) => reject(new Error(err?.message || String(err))))
+      [methodName](...args);
+  });
+}
+
+async function fetchGasBridge(url, action, payload = null, token = '') {
+  if (!payload && action === 'getInitialData') {
+    const separator = url.includes('?') ? '&' : '?';
+    const tokenParam = token ? `&token=${encodeURIComponent(token)}` : '';
+    const res = await fetch(`${url}${separator}action=getInitialData${tokenParam}`, { method: 'GET' });
+    if (!res.ok) throw new Error(`Error HTTP ${res.status} al leer GAS.`);
+    return parseBridgeJson(res);
+  }
+
+  const body = token ? { action, payload, token } : { action, payload };
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) throw new Error(`Error HTTP ${res.status} en puente GAS.`);
+  return parseBridgeJson(res);
+}
+
+async function parseBridgeJson(res) {
+  const data = await res.json();
+  if (data && data.ok === false) {
+    throw new Error(data.error || 'Error reportado por el backend GAS.');
+  }
+  return data?.data !== undefined ? data.data : data;
+}
+
+export function parseCsvText(csvText) {
+  const rows = [];
+  let row = [];
+  let cell = '';
+  let inQuotes = false;
+  const text = String(csvText || '').replace(/^\uFEFF/, '');
+
+  for (let i = 0; i < text.length; i += 1) {
+    const ch = text[i];
+    const next = text[i + 1];
+
+    if (inQuotes) {
+      if (ch === '"' && next === '"') {
+        cell += '"';
+        i += 1;
+      } else if (ch === '"') {
+        inQuotes = false;
+      } else {
+        cell += ch;
+      }
+      continue;
+    }
+
+    if (ch === '"') {
+      inQuotes = true;
+    } else if (ch === ',') {
+      row.push(cell.trim());
+      cell = '';
+    } else if (ch === '\r' || ch === '\n') {
+      if (ch === '\r' && next === '\n') i += 1;
+      row.push(cell.trim());
+      if (row.some((v) => v !== '')) rows.push(row);
+      row = [];
+      cell = '';
+    } else {
+      cell += ch;
+    }
+  }
+
+  if (cell !== '' || row.length > 0) {
+    row.push(cell.trim());
+    if (row.some((v) => v !== '')) rows.push(row);
+  }
+
+  if (rows.length === 0) return [];
+  const headers = rows[0].map((h) => h.trim());
+  return rows.slice(1).map((values) => {
+    const obj = {};
+    headers.forEach((header, idx) => {
+      if (header) obj[header] = values[idx] !== undefined ? values[idx] : '';
+    });
+    return obj;
+  });
+}
+
+function detectEntityFromHeaders(rows) {
+  const sample = rows[0] || {};
+  const keys = Object.keys(sample);
+  if (keys.includes('ID_Talento') || keys.includes('Nombre_Completo')) return 'TALENTOS';
+  if (keys.includes('ID_Horario') || (keys.includes('Dia_Semana') && keys.includes('Hora_Emision') && !keys.includes('Nombre_Programa'))) {
+    return 'HORARIOS';
+  }
+  if (keys.includes('Dia_Semana') && keys.includes('Hora_Emision') && keys.includes('Nombre_Programa')) {
+    return 'PARRILLA_UNIFICADA';
+  }
+  if (keys.includes('ID_Programa') || keys.includes('Nombre_Programa')) return 'PROGRAMAS';
+  if (keys.includes('Decanato') && keys.includes('Carrera')) return 'CATALOGO_ACADEMICO';
+  if (keys.includes('ID_Tipo') || keys.includes('Nombre_Tipo')) return 'CONFIG_TIPOS_PROGRAMA';
+  return null;
+}
+
+function hydrateUnifiedCsvRows(dataset, rows) {
+  const progByName = new Map();
+  let progSeq = dataset.PROGRAMAS.length;
+  let horSeq = dataset.HORARIOS.length;
+
+  rows.forEach((row) => {
+    const name = String(row.Nombre_Programa || '').trim();
+    if (!name) return;
+    let idProg = String(row.ID_Programa || '').trim();
+
+    if (!progByName.has(name)) {
+      if (!idProg) {
+        progSeq += 1;
+        idProg = `PROG-${String(progSeq).padStart(3, '0')}`;
+      }
+      const prog = {
+        ID_Programa: idProg,
+        Nombre_Programa: name,
+        Descripcion: row.Descripcion || '',
+        Locutores: row.Locutores || '',
+        Estatus: row.Estatus || 'Al aire',
+        Imagen_Portada: row.Imagen_Portada || '',
+      };
+      progByName.set(name, prog);
+      dataset.PROGRAMAS.push(prog);
+    } else {
+      idProg = progByName.get(name).ID_Programa;
+    }
+
+    if (row.Dia_Semana && row.Hora_Emision) {
+      horSeq += 1;
+      dataset.HORARIOS.push({
+        ID_Horario: row.ID_Horario || `HOR-${String(horSeq).padStart(3, '0')}`,
+        ID_Programa: idProg,
+        Dia_Semana: row.Dia_Semana,
+        Hora_Emision: row.Hora_Emision,
+      });
+    }
+  });
+}
+
+function normalizeProgramaCsvRows(rows) {
+  return rows.map((row, idx) => ({
+    ...row,
+    ID_Programa: row.ID_Programa || `PROG-${String(idx + 1).padStart(3, '0')}`,
+    Estatus: row.Estatus || 'Al aire',
+  }));
+}
+
+async function loadCsvDataset(cfg) {
+  const cachedRaw = localStorage.getItem(CSV_OVERLAY_KEY);
+  if (cachedRaw) {
+    return { dataset: JSON.parse(cachedRaw), isLocalOverlay: true };
+  }
+
+  const dataset = createEmptyDataset();
+  const entries = Object.entries(cfg.csvUrls || {}).filter(([, url]) => String(url || '').trim());
+  if (entries.length === 0 && cfg.primaryUrl) {
+    entries.push(['SINGLE', cfg.primaryUrl]);
+  }
+
+  await Promise.all(
+    entries.map(async ([slot, url]) => {
+      const res = await fetch(url.trim());
+      if (!res.ok) throw new Error(`No se pudo descargar CSV (${slot}): HTTP ${res.status}`);
+      const text = await res.text();
+      const parsed = parseCsvText(text);
+      const detected = SCHEMA_ENTITIES.includes(slot) ? slot : detectEntityFromHeaders(parsed);
+
+      if (detected === 'PARRILLA_UNIFICADA') {
+        hydrateUnifiedCsvRows(dataset, parsed);
+      } else if (detected === 'PROGRAMAS') {
+        dataset.PROGRAMAS = normalizeProgramaCsvRows(parsed);
+      } else if (detected && dataset[detected]) {
+        dataset[detected] = parsed;
+      }
+    })
+  );
+
+  localStorage.setItem(CSV_OVERLAY_KEY, JSON.stringify(dataset));
+  return { dataset, isLocalOverlay: true };
+}
+
+function getIdKey(entity) {
+  const map = {
+    PROGRAMAS: 'ID_Programa',
+    TALENTOS: 'ID_Talento',
+    HORARIOS: 'ID_Horario',
+    CONFIG_TIPOS_PROGRAMA: 'ID_Tipo',
+    CATALOGO_ACADEMICO: '_rowKey',
+  };
+  return map[entity] || 'id';
+}
+
+function mutateCsvOverlay(action, entity, payload) {
+  const raw = localStorage.getItem(CSV_OVERLAY_KEY);
+  const dataset = raw ? JSON.parse(raw) : createEmptyDataset();
+  const list = dataset[entity] || [];
+  const idField = getIdKey(entity);
+
+  if (action === 'save') {
+    const idVal = payload[idField];
+    const index = list.findIndex((item) => item[idField] === idVal && idVal);
+    if (index >= 0) list[index] = { ...list[index], ...payload };
+    else list.push(payload);
+    dataset[entity] = list;
+  } else if (action === 'delete') {
+    dataset[entity] = list.filter((item) => item[idField] !== payload.id);
+    if (entity === 'PROGRAMAS') {
+      dataset.HORARIOS = (dataset.HORARIOS || []).filter((h) => h.ID_Programa !== payload.id);
+    }
+  }
+
+  localStorage.setItem(CSV_OVERLAY_KEY, JSON.stringify(dataset));
+  return { dataset, saved: payload };
+}
+
+export async function getInitialData() {
+  const cfg = getConnectionConfig();
+
+  if (cfg.mode === 'gas-native') {
+    const data = await runGasNative('getInitialData');
+    return { connected: true, mode: 'gas-native', isLocalOverlay: false, data };
+  }
+  if (cfg.mode === 'gas-bridge') {
+    const data = await fetchGasBridge(cfg.bridgeUrl, 'getInitialData', null, cfg.bridgeToken);
+    return { connected: true, mode: 'gas-bridge', isLocalOverlay: false, data };
+  }
+  if (cfg.mode === 'csv') {
+    const { dataset, isLocalOverlay } = await loadCsvDataset(cfg);
+    return { connected: true, mode: 'csv', isLocalOverlay, data: dataset };
+  }
+
+  return {
+    connected: false,
+    mode: 'unconfigured',
+    isLocalOverlay: false,
+    data: createEmptyDataset(),
+  };
+}
+
+export async function saveRecord(entity, record) {
+  const cfg = getConnectionConfig();
+  if (cfg.mode === 'gas-native') return runGasNative('saveRecord', entity, record);
+  if (cfg.mode === 'gas-bridge') return fetchGasBridge(cfg.bridgeUrl, 'saveRecord', { entity, record }, cfg.bridgeToken);
+  if (cfg.mode === 'csv') return mutateCsvOverlay('save', entity, record).saved;
+  throw new Error('No hay una fuente de datos conectada.');
+}
+
+export async function deleteRecord(entity, id) {
+  const cfg = getConnectionConfig();
+  if (cfg.mode === 'gas-native') return runGasNative('deleteRecord', entity, id);
+  if (cfg.mode === 'gas-bridge') return fetchGasBridge(cfg.bridgeUrl, 'deleteRecord', { entity, id }, cfg.bridgeToken);
+  if (cfg.mode === 'csv') return mutateCsvOverlay('delete', entity, { id });
+  throw new Error('No hay una fuente de datos conectada.');
+}
+
+export async function uploadCover(filePayload) {
+  const cfg = getConnectionConfig();
+  if (cfg.mode === 'gas-native') return runGasNative('uploadCover', filePayload);
+  if (cfg.mode === 'gas-bridge') return fetchGasBridge(cfg.bridgeUrl, 'uploadCover', filePayload, cfg.bridgeToken);
+  if (cfg.mode === 'csv') {
+    return { url: filePayload.dataUrl, fileId: 'local-preview' };
+  }
+  throw new Error('No hay una fuente de datos conectada.');
+}

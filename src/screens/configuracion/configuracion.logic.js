@@ -1,0 +1,207 @@
+import { deleteRecord, saveRecord } from '../../core/api.js';
+import { escapeHtml, generateNextId } from '../../core/formatters.js';
+import { dispatch, getState } from '../../core/state.js';
+import { openModal } from '../../components/modal/modal.view.js';
+import { showToast } from '../../components/toast/toast.view.js';
+import { renderConfiguracionView } from './configuracion.view.js';
+
+function openTipoModal(existing = null, onDone) {
+  const isEdit = Boolean(existing?.ID_Tipo);
+  const currentActivo = existing ? String(existing.Activo || 'SI').toUpperCase() !== 'NO' : true;
+
+  openModal({
+    title: isEdit ? `Editar Tipo (${existing.ID_Tipo})` : 'Nuevo Tipo de Programa',
+    bodyHtml: `
+      <form id="tipo-form" class="form-grid" novalidate>
+        <div class="form-field">
+          <label class="form-label" for="tipo-nombre">Nombre del Tipo *</label>
+          <input id="tipo-nombre" class="input" type="text" required placeholder="Ej. Informativo, Cultural, Deportivo" value="${escapeHtml(existing?.Nombre_Tipo || '')}" />
+        </div>
+        <div class="form-field">
+          <label class="form-label" for="tipo-activo">Estado</label>
+          <select id="tipo-activo" class="select">
+            <option value="SI" ${currentActivo ? 'selected' : ''}>Activo (SI)</option>
+            <option value="NO" ${!currentActivo ? 'selected' : ''}>Inactivo (NO)</option>
+          </select>
+        </div>
+        <p id="tipo-err" class="form-error" role="alert" hidden></p>
+      </form>
+    `,
+    footerHtml: `
+      <button type="button" class="btn btn-secondary" data-modal-close>Cancelar</button>
+      <button type="submit" form="tipo-form" class="btn btn-primary" id="btn-save-tipo">Guardar</button>
+    `,
+    onMount: (panel, close) => {
+      const form = panel.querySelector('#tipo-form');
+      const errEl = panel.querySelector('#tipo-err');
+      panel.querySelector('[data-modal-close]')?.addEventListener('click', close);
+
+      form.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        const nombre = panel.querySelector('#tipo-nombre').value.trim();
+        if (!nombre) {
+          errEl.textContent = 'El nombre del tipo es obligatorio.';
+          errEl.hidden = false;
+          return;
+        }
+        const record = {
+          ID_Tipo: existing?.ID_Tipo || generateNextId('TIPO', getState().data.CONFIG_TIPOS_PROGRAMA, 'ID_Tipo'),
+          Nombre_Tipo: nombre,
+          Activo: panel.querySelector('#tipo-activo').value,
+        };
+        try {
+          const saved = await saveRecord('CONFIG_TIPOS_PROGRAMA', record);
+          const finalRec = saved?.ID_Tipo ? saved : record;
+          dispatch({ type: 'UPSERT_RECORD', entity: 'CONFIG_TIPOS_PROGRAMA', record: finalRec, idField: 'ID_Tipo' });
+          showToast({ message: 'Tipo de programa guardado.', type: 'success' });
+          close();
+          onDone();
+        } catch (err) {
+          errEl.textContent = err.message || 'No se pudo guardar.';
+          errEl.hidden = false;
+        }
+      });
+    },
+  });
+}
+
+function openCatalogoModal(existing = null, onDone) {
+  const isEdit = Boolean(existing);
+  openModal({
+    title: isEdit ? 'Editar Carrera Académica' : 'Nueva Carrera en Catálogo',
+    bodyHtml: `
+      <form id="cat-form" class="form-grid" novalidate>
+        <div class="form-field">
+          <label class="form-label" for="cat-decanato">Decanato *</label>
+          <input id="cat-decanato" class="input" type="text" required placeholder="Ej. Ingeniería y Tecnología" value="${escapeHtml(existing?.Decanato || '')}" />
+        </div>
+        <div class="form-field">
+          <label class="form-label" for="cat-carrera">Carrera *</label>
+          <input id="cat-carrera" class="input" type="text" required placeholder="Ej. Ingeniería de Sistemas" value="${escapeHtml(existing?.Carrera || '')}" />
+        </div>
+        <p id="cat-err" class="form-error" role="alert" hidden></p>
+      </form>
+    `,
+    footerHtml: `
+      <button type="button" class="btn btn-secondary" data-modal-close>Cancelar</button>
+      <button type="submit" form="cat-form" class="btn btn-primary">Guardar</button>
+    `,
+    onMount: (panel, close) => {
+      const form = panel.querySelector('#cat-form');
+      const errEl = panel.querySelector('#cat-err');
+      panel.querySelector('[data-modal-close]')?.addEventListener('click', close);
+
+      form.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        const decanato = panel.querySelector('#cat-decanato').value.trim();
+        const carrera = panel.querySelector('#cat-carrera').value.trim();
+        if (!decanato || !carrera) {
+          errEl.textContent = 'Decanato y Carrera son obligatorios.';
+          errEl.hidden = false;
+          return;
+        }
+
+        const record = {
+          Decanato: decanato,
+          Carrera: carrera,
+          _origDecanato: existing?.Decanato || decanato,
+          _origCarrera: existing?.Carrera || carrera,
+          _rowKey: `${decanato}||${carrera}`,
+        };
+
+        try {
+          await saveRecord('CATALOGO_ACADEMICO', record);
+          const current = getState().data.CATALOGO_ACADEMICO.filter(
+            (c) => !(c.Decanato === record._origDecanato && c.Carrera === record._origCarrera)
+          );
+          current.push({ Decanato: decanato, Carrera: carrera, _rowKey: record._rowKey });
+          const st = getState();
+          dispatch({
+            type: 'SET_DATASET',
+            connected: st.connected,
+            mode: st.mode,
+            isLocalOverlay: st.isLocalOverlay,
+            data: { ...st.data, CATALOGO_ACADEMICO: current },
+          });
+          showToast({ message: 'Catálogo académico actualizado.', type: 'success' });
+          close();
+          onDone();
+        } catch (err) {
+          errEl.textContent = err.message || 'No se pudo guardar.';
+          errEl.hidden = false;
+        }
+      });
+    },
+  });
+}
+
+export function mountConfiguracionScreen(container) {
+  const paint = () => {
+    const state = getState();
+    const tipos = state.data.CONFIG_TIPOS_PROGRAMA || [];
+    const catalogo = (state.data.CATALOGO_ACADEMICO || []).map((c) => ({
+      ...c,
+      _rowKey: c._rowKey || `${c.Decanato}||${c.Carrera}`,
+    }));
+
+    renderConfiguracionView(container, tipos, catalogo);
+
+    container.querySelector('#btn-new-tipo')?.addEventListener('click', () => openTipoModal(null, paint));
+    container.querySelectorAll('[data-edit-tipo]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const target = tipos.find((t) => t.ID_Tipo === btn.dataset.editTipo);
+        if (target) openTipoModal(target, paint);
+      });
+    });
+    container.querySelectorAll('[data-del-tipo]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const id = btn.dataset.delTipo;
+        if (!window.confirm(`¿Eliminar tipo de programa ${id}?`)) return;
+        try {
+          await deleteRecord('CONFIG_TIPOS_PROGRAMA', id);
+          dispatch({ type: 'DELETE_RECORD', entity: 'CONFIG_TIPOS_PROGRAMA', id, idField: 'ID_Tipo' });
+          showToast({ message: 'Tipo eliminado.', type: 'success' });
+          paint();
+        } catch (err) {
+          showToast({ message: err.message, type: 'error' });
+        }
+      });
+    });
+
+    container.querySelector('#btn-new-cat')?.addEventListener('click', () => openCatalogoModal(null, paint));
+    container.querySelectorAll('[data-edit-cat]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const target = catalogo[Number(btn.dataset.editCat)];
+        if (target) openCatalogoModal(target, paint);
+      });
+    });
+    container.querySelectorAll('[data-del-cat]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const key = btn.dataset.delCat;
+        if (!window.confirm('¿Eliminar esta carrera del catálogo académico?')) return;
+        try {
+          await deleteRecord('CATALOGO_ACADEMICO', key);
+          const [dec, car] = key.split('||');
+          const st = getState();
+          const nextCatalogo = st.data.CATALOGO_ACADEMICO.filter(
+            (c) => !(c.Decanato === dec && c.Carrera === car)
+          );
+          dispatch({
+            type: 'SET_DATASET',
+            connected: st.connected,
+            mode: st.mode,
+            isLocalOverlay: st.isLocalOverlay,
+            data: { ...st.data, CATALOGO_ACADEMICO: nextCatalogo },
+          });
+          showToast({ message: 'Carrera eliminada del catálogo.', type: 'success' });
+          paint();
+        } catch (err) {
+          showToast({ message: err.message, type: 'error' });
+        }
+      });
+    });
+  };
+
+  paint();
+  return null;
+}

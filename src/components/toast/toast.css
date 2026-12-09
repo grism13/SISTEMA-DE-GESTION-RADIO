@@ -1,0 +1,40 @@
+.toast-stack {
+  position: fixed;
+  top: var(--space-4);
+  right: var(--space-4);
+  z-index: var(--z-toast);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  max-width: 24rem;
+  pointer-events: none;
+}
+
+.toast {
+  pointer-events: auto;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  background-color: var(--color-text-primary);
+  color: var(--color-text-inverse);
+  font-size: var(--text-sm);
+  box-shadow: var(--shadow-md);
+  border-left: 4px solid var(--color-info);
+}
+
+.toast--success { border-left-color: #22c55e; }
+.toast--warning { border-left-color: #f59e0b; }
+.toast--error { border-left-color: #ef4444; }
+
+.toast-close {
+  color: rgba(255, 255, 255, 0.75);
+  font-size: var(--text-xs);
+  line-height: 1.5;
+}
+
+.toast-close:hover {
+  color: var(--color-text-inverse);
+}

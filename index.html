@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Unimar Radio Global — Gestor de Programación</title>
+  <link rel="stylesheet" href="./src/styles/reset.css" />
+  <link rel="stylesheet" href="./src/styles/tokens.css" />
+  <link rel="stylesheet" href="./src/styles/layout.css" />
+  <link rel="stylesheet" href="./src/styles/components.css" />
+  <link rel="stylesheet" href="./src/styles/animations.css" />
+  <link rel="stylesheet" href="./src/components/sidebar/sidebar.css" />
+  <link rel="stylesheet" href="./src/components/modal/modal.css" />
+  <link rel="stylesheet" href="./src/components/toast/toast.css" />
+  <link rel="stylesheet" href="./src/screens/talentos/talentos.css" />
+  <link rel="stylesheet" href="./src/screens/programas/programas.css" />
+  <link rel="stylesheet" href="./src/screens/horarios/horarios.css" />
+  <link rel="stylesheet" href="./src/screens/configuracion/configuracion.css" />
+  <link rel="stylesheet" href="./src/screens/dashboard/dashboard.css" />
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <aside id="sidebar-root" class="sidebar" aria-label="Navegación principal"></aside>
+    <div class="app-workspace">
+      <header id="topbar-root" class="topbar"></header>
+      <main id="screen-root" class="screen-container" tabindex="-1"></main>
+    </div>
+  </div>
+  <div id="modal-root" aria-live="polite"></div>
+  <div id="toast-root" class="toast-stack" aria-live="polite" aria-atomic="true"></div>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
