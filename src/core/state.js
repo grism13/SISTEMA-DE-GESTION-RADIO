@@ -1,6 +1,21 @@
 import { createEmptyDataset } from './api.js';
 import { findScheduleCollisions } from './validators.js';
-import { parseEnumList, timeToMinutes } from './formatters.js';
+import {
+  DIAS_SEMANA,
+  getProgramVisualMeta,
+  normalizeTextKey,
+  parseEnumList,
+  timeToMinutes,
+} from './formatters.js';
+
+const DAY_ORDER_MAP = new Map(
+  DIAS_SEMANA.map((dia, index) => [normalizeTextKey(dia), index])
+);
+
+const ENTITY_STORE_MAP = {
+  controlRedes: 'CONTROL_REDES',
+  tiposPrograma: 'CONFIG_TIPOS_PROGRAMA',
+};
 
 const initialState = {
   route: 'dashboard',
@@ -38,6 +53,23 @@ export function dispatch(action) {
   return currentState;
 }
 
+function normalizeDatasetState(raw) {
+  const base = createEmptyDataset();
+  const merged = { ...base, ...(raw || {}) };
+  const redes = Array.isArray(raw?.controlRedes)
+    ? raw.controlRedes
+    : Array.isArray(raw?.CONTROL_REDES)
+      ? raw.CONTROL_REDES
+      : [];
+  merged.CONTROL_REDES = redes;
+  merged.controlRedes = redes;
+  return merged;
+}
+
+function resolveStoreEntity(entity) {
+  return ENTITY_STORE_MAP[entity] || entity;
+}
+
 function reduce(state, action) {
   switch (action.type) {
     case 'SET_ROUTE':
@@ -55,7 +87,7 @@ function reduce(state, action) {
         mode: action.mode || 'unconfigured',
         isLocalOverlay: Boolean(action.isLocalOverlay),
         lastSyncAt: action.connected ? new Date().toISOString() : null,
-        data: { ...createEmptyDataset(), ...(action.data || {}) },
+        data: normalizeDatasetState(action.data),
       };
     case 'UPSERT_RECORD':
       return reduceUpsert(state, action.entity, action.record, action.idField);
@@ -67,20 +99,51 @@ function reduce(state, action) {
 }
 
 function reduceUpsert(state, entity, record, idField) {
-  const list = [...(state.data[entity] || [])];
-  const idx = list.findIndex((item) => item[idField] === record[idField]);
+  const targetEntity = resolveStoreEntity(entity);
+  const resolvedIdField =
+    idField || (targetEntity === 'CONTROL_REDES' ? 'ID_Control' : undefined);
+  const currentList =
+    targetEntity === 'CONTROL_REDES'
+      ? state.data.controlRedes || state.data.CONTROL_REDES || []
+      : state.data[targetEntity] || [];
+  const list = [...currentList];
+  const idx = resolvedIdField
+    ? list.findIndex((item) => item[resolvedIdField] === record[resolvedIdField])
+    : -1;
   if (idx >= 0) list[idx] = { ...list[idx], ...record };
   else list.push(record);
-  return { ...state, data: { ...state.data, [entity]: list } };
+
+  const nextData = { ...state.data, [targetEntity]: list };
+  if (targetEntity === 'CONTROL_REDES') {
+    nextData.controlRedes = list;
+  }
+  return { ...state, data: nextData };
 }
 
 function reduceDelete(state, entity, id, idField) {
+  const targetEntity = resolveStoreEntity(entity);
+  const resolvedIdField =
+    idField || (targetEntity === 'CONTROL_REDES' ? 'ID_Control' : undefined);
+  const currentList =
+    targetEntity === 'CONTROL_REDES'
+      ? state.data.controlRedes || state.data.CONTROL_REDES || []
+      : state.data[targetEntity] || [];
+  const filtered = currentList.filter((item) => item[resolvedIdField] !== id);
+
   const nextData = {
     ...state.data,
-    [entity]: (state.data[entity] || []).filter((item) => item[idField] !== id),
+    [targetEntity]: filtered,
   };
-  if (entity === 'PROGRAMAS') {
+  if (targetEntity === 'CONTROL_REDES') {
+    nextData.controlRedes = filtered;
+  }
+  if (targetEntity === 'PROGRAMAS') {
     nextData.HORARIOS = (state.data.HORARIOS || []).filter((h) => h.ID_Programa !== id);
+    const nextRedes = (state.data.controlRedes || state.data.CONTROL_REDES || []).filter(
+      (r) => r.ID_Programa !== id
+    );
+    nextData.CONTROL_REDES = nextRedes;
+    nextData.controlRedes = nextRedes;
   }
   return { ...state, data: nextData };
 }
@@ -98,7 +161,9 @@ export function selectProgramasEnriquecidos(state = currentState) {
     const locutorIds = parseEnumList(prog.Locutores);
     const locutores = locutorIds.map((id) => talentosMap.get(id)).filter(Boolean);
     const horarios = (horariosByProg.get(prog.ID_Programa) || []).sort(
-      (a, b) => timeToMinutes(a.Hora_Emision) - timeToMinutes(b.Hora_Emision)
+      (a, b) =>
+        (timeToMinutes(a.Hora_Emision) ?? Number.MAX_SAFE_INTEGER) -
+        (timeToMinutes(b.Hora_Emision) ?? Number.MAX_SAFE_INTEGER)
     );
     return { ...prog, locutorIds, locutores, horarios };
   });
@@ -120,11 +185,73 @@ export function selectTalentosEnriquecidos(state = currentState) {
 }
 
 export function selectHorariosConChoques(state = currentState) {
-  const collided = findScheduleCollisions(state.data.HORARIOS);
-  const progMap = new Map(state.data.PROGRAMAS.map((p) => [p.ID_Programa, p]));
-  return state.data.HORARIOS.map((h) => ({
-    ...h,
-    programa: progMap.get(h.ID_Programa) || null,
-    hasCollision: collided.has(h.ID_Horario),
-  }));
+  const data = state?.data || state || {};
+  const horarios = data.HORARIOS || [];
+  const programas = data.PROGRAMAS || [];
+  const collided = findScheduleCollisions(horarios);
+  const progMap = new Map(programas.map((p) => [p.ID_Programa, p]));
+
+  return horarios
+    .map((h) => ({
+      ...h,
+      programa: progMap.get(h.ID_Programa) || null,
+      hasCollision: collided.has(h.ID_Horario),
+    }))
+    .sort((a, b) => {
+      const dayA = DAY_ORDER_MAP.get(normalizeTextKey(a.Dia_Semana)) ?? 99;
+      const dayB = DAY_ORDER_MAP.get(normalizeTextKey(b.Dia_Semana)) ?? 99;
+      if (dayA !== dayB) return dayA - dayB;
+      const minA = timeToMinutes(a.Hora_Emision) ?? Number.MAX_SAFE_INTEGER;
+      const minB = timeToMinutes(b.Hora_Emision) ?? Number.MAX_SAFE_INTEGER;
+      return minA - minB;
+    });
+}
+
+export function selectControlRedesEnriquecido(state = currentState) {
+  const data = state?.data || state || {};
+  const controlRedes = data.controlRedes || data.CONTROL_REDES || [];
+  const programas = data.PROGRAMAS || [];
+  const talentos = data.TALENTOS || [];
+  const horarios = data.HORARIOS || [];
+  const tiposPrograma = data.CONFIG_TIPOS_PROGRAMA || data.tiposPrograma || [];
+
+  const progMap = new Map(programas.map((p) => [p.ID_Programa, p]));
+  const talentosMap = new Map(talentos.map((t) => [t.ID_Talento, t]));
+  const horariosCountByProg = new Map();
+
+  for (const h of horarios) {
+    const idProg = String(h?.ID_Programa || '').trim();
+    if (idProg) {
+      horariosCountByProg.set(idProg, (horariosCountByProg.get(idProg) || 0) + 1);
+    }
+  }
+
+  return controlRedes.map((item) => {
+    const idPrograma = String(item?.ID_Programa || '').trim();
+    const programa = progMap.get(idPrograma) || null;
+    const locutores = parseEnumList(programa?.Locutores)
+      .map((id) => talentosMap.get(id))
+      .filter(Boolean);
+    const locutoresNombres = locutores.map((t) => t.Nombre_Completo).filter(Boolean);
+    const visualMeta = getProgramVisualMeta(programa, tiposPrograma);
+    const cantidadHorarios = horariosCountByProg.get(idPrograma) || 0;
+    const piezas = [item.Foto, item.Historia_Horario, item.Post, item.Video_Promocional];
+    const publicadasCount = piezas.filter(
+      (val) => normalizeTextKey(val) === 'publicado'
+    ).length;
+
+    return {
+      ...item,
+      programa,
+      locutores,
+      locutoresNombres,
+      tipo: visualMeta.tipo,
+      color: visualMeta.color,
+      esEspecial: visualMeta.esEspecial,
+      tieneHorario: cantidadHorarios > 0,
+      cantidadHorarios,
+      publicadasCount,
+      totalPiezas: 4,
+    };
+  });
 }

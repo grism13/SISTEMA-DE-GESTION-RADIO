@@ -11,6 +11,7 @@ const SCHEMA_ENTITIES = [
   'HORARIOS',
   'CATALOGO_ACADEMICO',
   'CONFIG_TIPOS_PROGRAMA',
+  'CONTROL_REDES',
 ];
 function createEmptyDataset() {
   return {
@@ -19,6 +20,8 @@ function createEmptyDataset() {
     HORARIOS: [],
     CATALOGO_ACADEMICO: [],
     CONFIG_TIPOS_PROGRAMA: [],
+    CONTROL_REDES: [],
+    controlRedes: [],
   };
 }
 
@@ -164,6 +167,9 @@ function parseCsvText(csvText) {
 function detectEntityFromHeaders(rows) {
   const sample = rows[0] || {};
   const keys = Object.keys(sample);
+  if (keys.includes('ID_Control') || (keys.includes('Historia_Horario') && keys.includes('Video_Promocional'))) {
+    return 'CONTROL_REDES';
+  }
   if (keys.includes('ID_Talento') || keys.includes('Nombre_Completo')) return 'TALENTOS';
   if (keys.includes('ID_Horario') || (keys.includes('Dia_Semana') && keys.includes('Hora_Emision') && !keys.includes('Nombre_Programa'))) {
     return 'HORARIOS';
@@ -175,6 +181,19 @@ function detectEntityFromHeaders(rows) {
   if (keys.includes('Decanato') && keys.includes('Carrera')) return 'CATALOGO_ACADEMICO';
   if (keys.includes('ID_Tipo') || keys.includes('Nombre_Tipo')) return 'CONFIG_TIPOS_PROGRAMA';
   return null;
+}
+
+function normalizeInitialDataset(raw) {
+  const base = createEmptyDataset();
+  const merged = { ...base, ...(raw || {}) };
+  const redes = Array.isArray(raw?.controlRedes)
+    ? raw.controlRedes
+    : Array.isArray(raw?.CONTROL_REDES)
+      ? raw.CONTROL_REDES
+      : [];
+  merged.CONTROL_REDES = redes;
+  merged.controlRedes = redes;
+  return merged;
 }
 
 function hydrateUnifiedCsvRows(dataset, rows) {
@@ -229,7 +248,7 @@ function normalizeProgramaCsvRows(rows) {
 async function loadCsvDataset(cfg) {
   const cachedRaw = localStorage.getItem(CSV_OVERLAY_KEY);
   if (cachedRaw) {
-    return { dataset: JSON.parse(cachedRaw), isLocalOverlay: true };
+    return { dataset: normalizeInitialDataset(JSON.parse(cachedRaw)), isLocalOverlay: true };
   }
 
   const dataset = createEmptyDataset();
@@ -244,12 +263,18 @@ async function loadCsvDataset(cfg) {
       if (!res.ok) throw new Error(`No se pudo descargar CSV (${slot}): HTTP ${res.status}`);
       const text = await res.text();
       const parsed = parseCsvText(text);
-      const detected = SCHEMA_ENTITIES.includes(slot) ? slot : detectEntityFromHeaders(parsed);
+      const normalizedSlot = slot === 'controlRedes' ? 'CONTROL_REDES' : slot;
+      const detected = SCHEMA_ENTITIES.includes(normalizedSlot)
+        ? normalizedSlot
+        : detectEntityFromHeaders(parsed);
 
       if (detected === 'PARRILLA_UNIFICADA') {
         hydrateUnifiedCsvRows(dataset, parsed);
       } else if (detected === 'PROGRAMAS') {
         dataset.PROGRAMAS = normalizeProgramaCsvRows(parsed);
+      } else if (detected === 'CONTROL_REDES') {
+        dataset.CONTROL_REDES = parsed;
+        dataset.controlRedes = parsed;
       } else if (detected && dataset[detected]) {
         dataset[detected] = parsed;
       }
@@ -260,6 +285,12 @@ async function loadCsvDataset(cfg) {
   return { dataset, isLocalOverlay: true };
 }
 
+function resolveApiEntity(entity) {
+  if (entity === 'controlRedes') return 'CONTROL_REDES';
+  if (entity === 'tiposPrograma') return 'CONFIG_TIPOS_PROGRAMA';
+  return entity;
+}
+
 function getIdKey(entity) {
   const map = {
     PROGRAMAS: 'ID_Programa',
@@ -267,27 +298,38 @@ function getIdKey(entity) {
     HORARIOS: 'ID_Horario',
     CONFIG_TIPOS_PROGRAMA: 'ID_Tipo',
     CATALOGO_ACADEMICO: '_rowKey',
+    CONTROL_REDES: 'ID_Control',
+    controlRedes: 'ID_Control',
+    tiposPrograma: 'ID_Tipo',
   };
   return map[entity] || 'id';
 }
 
 function mutateCsvOverlay(action, entity, payload) {
+  const canonicalEntity = resolveApiEntity(entity);
   const raw = localStorage.getItem(CSV_OVERLAY_KEY);
-  const dataset = raw ? JSON.parse(raw) : createEmptyDataset();
-  const list = dataset[entity] || [];
-  const idField = getIdKey(entity);
+  const dataset = normalizeInitialDataset(raw ? JSON.parse(raw) : createEmptyDataset());
+  const list = [...(dataset[canonicalEntity] || [])];
+  const idField = getIdKey(canonicalEntity);
 
   if (action === 'save') {
     const idVal = payload[idField];
     const index = list.findIndex((item) => item[idField] === idVal && idVal);
     if (index >= 0) list[index] = { ...list[index], ...payload };
     else list.push(payload);
-    dataset[entity] = list;
+    dataset[canonicalEntity] = list;
   } else if (action === 'delete') {
-    dataset[entity] = list.filter((item) => item[idField] !== payload.id);
-    if (entity === 'PROGRAMAS') {
+    dataset[canonicalEntity] = list.filter((item) => item[idField] !== payload.id);
+    if (canonicalEntity === 'PROGRAMAS') {
       dataset.HORARIOS = (dataset.HORARIOS || []).filter((h) => h.ID_Programa !== payload.id);
+      const nextRedes = (dataset.CONTROL_REDES || []).filter((r) => r.ID_Programa !== payload.id);
+      dataset.CONTROL_REDES = nextRedes;
+      dataset.controlRedes = nextRedes;
     }
+  }
+
+  if (canonicalEntity === 'CONTROL_REDES') {
+    dataset.controlRedes = dataset.CONTROL_REDES;
   }
 
   localStorage.setItem(CSV_OVERLAY_KEY, JSON.stringify(dataset));
@@ -298,15 +340,30 @@ async function getInitialData() {
 
   if (cfg.mode === 'gas-native') {
     const data = await runGasNative('getInitialData');
-    return { connected: true, mode: 'gas-native', isLocalOverlay: false, data };
+    return {
+      connected: true,
+      mode: 'gas-native',
+      isLocalOverlay: false,
+      data: normalizeInitialDataset(data),
+    };
   }
   if (cfg.mode === 'gas-bridge') {
     const data = await fetchGasBridge(cfg.bridgeUrl, 'getInitialData', null, cfg.bridgeToken);
-    return { connected: true, mode: 'gas-bridge', isLocalOverlay: false, data };
+    return {
+      connected: true,
+      mode: 'gas-bridge',
+      isLocalOverlay: false,
+      data: normalizeInitialDataset(data),
+    };
   }
   if (cfg.mode === 'csv') {
     const { dataset, isLocalOverlay } = await loadCsvDataset(cfg);
-    return { connected: true, mode: 'csv', isLocalOverlay, data: dataset };
+    return {
+      connected: true,
+      mode: 'csv',
+      isLocalOverlay,
+      data: normalizeInitialDataset(dataset),
+    };
   }
 
   return {
@@ -405,41 +462,118 @@ function joinEnumList(items) {
   }
   return unique.join(', ');
 }
+
+const COVER_PLACEHOLDER_SVG =
+  "data:image/svg+xml;charset=UTF-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='600' height='600' viewBox='0 0 600 600'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%231e293b'/%3E%3Cstop offset='100%25' stop-color='%230f172a'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='600' height='600' fill='url(%23g)'/%3E%3Ccircle cx='300' cy='270' r='78' fill='none' stroke='%2364748b' stroke-width='10'/%3E%3Ccircle cx='300' cy='270' r='22' fill='%2394a3b8'/%3E%3Cpath d='M210 385h180' stroke='%23475569' stroke-width='10' stroke-linecap='round'/%3E%3C/svg%3E";
+function normalizeTextKey(value) {
+  return String(value || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim()
+    .replace(/\s+/g, ' ');
+}
 function normalizeTime12h(raw) {
-  const text = String(raw || '').trim().toUpperCase();
-  if (!text) return '';
+  if (raw === null || raw === undefined || raw === '') return '';
 
-  const match12 = text.match(/^(\d{1,2}):(\d{2})\s*(AM|PM)$/);
-  if (match12) {
-    const hour = Number(match12[1]);
-    const min = Number(match12[2]);
-    if (hour < 1 || hour > 12 || min < 0 || min > 59) return '';
-    return `${String(hour).padStart(2, '0')}:${String(min).padStart(2, '0')} ${match12[3]}`;
-  }
-
-  const match24 = text.match(/^(\d{1,2}):(\d{2})$/);
-  if (match24) {
-    const hour24 = Number(match24[1]);
-    const min = Number(match24[2]);
-    if (hour24 < 0 || hour24 > 23 || min < 0 || min > 59) return '';
+  if (raw instanceof Date) {
+    if (Number.isNaN(raw.getTime())) return '';
+    const hour24 = raw.getHours();
+    const min = raw.getMinutes();
     const period = hour24 >= 12 ? 'PM' : 'AM';
     const hour12 = hour24 % 12 === 0 ? 12 : hour24 % 12;
     return `${String(hour12).padStart(2, '0')}:${String(min).padStart(2, '0')} ${period}`;
+  }
+
+  const text = String(raw).replace(/[\s\u00a0\u202f]+/g, ' ').trim();
+  if (!text) return '';
+
+  const match12 = text.match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(a\.?\s*m\.?|p\.?\s*m\.?)$/i);
+  if (match12) {
+    const hour = Number(match12[1]);
+    const min = Number(match12[2]);
+    const sec = match12[3] !== undefined ? Number(match12[3]) : 0;
+    if (hour < 1 || hour > 12 || min < 0 || min > 59 || sec < 0 || sec > 59) return '';
+    const period = /^p/i.test(match12[4]) ? 'PM' : 'AM';
+    return `${String(hour).padStart(2, '0')}:${String(min).padStart(2, '0')} ${period}`;
+  }
+
+  const match24 = text.match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?$/);
+  if (match24) {
+    const hour24 = Number(match24[1]);
+    const min = Number(match24[2]);
+    const sec = match24[3] !== undefined ? Number(match24[3]) : 0;
+    if (hour24 < 0 || hour24 > 23 || min < 0 || min > 59 || sec < 0 || sec > 59) return '';
+    const period = hour24 >= 12 ? 'PM' : 'AM';
+    const hour12 = hour24 % 12 === 0 ? 12 : hour24 % 12;
+    return `${String(hour12).padStart(2, '0')}:${String(min).padStart(2, '0')} ${period}`;
+  }
+
+  if (/^\d{4}-\d{2}-\d{2}T/.test(text)) {
+    const parsed = new Date(text);
+    if (!Number.isNaN(parsed.getTime())) {
+      const hour24 = parsed.getHours();
+      const min = parsed.getMinutes();
+      const period = hour24 >= 12 ? 'PM' : 'AM';
+      const hour12 = hour24 % 12 === 0 ? 12 : hour24 % 12;
+      return `${String(hour12).padStart(2, '0')}:${String(min).padStart(2, '0')} ${period}`;
+    }
   }
 
   return '';
 }
 function timeToMinutes(timeStr) {
   const normalized = normalizeTime12h(timeStr);
-  if (!normalized) return Number.MAX_SAFE_INTEGER;
+  if (!normalized) return null;
   const match = normalized.match(/^(\d{2}):(\d{2})\s(AM|PM)$/);
-  if (!match) return Number.MAX_SAFE_INTEGER;
+  if (!match) return null;
   let hour = Number(match[1]);
   const min = Number(match[2]);
   const period = match[3];
   if (period === 'AM' && hour === 12) hour = 0;
   if (period === 'PM' && hour !== 12) hour += 12;
   return hour * 60 + min;
+}
+function resolveCoverUrl(programOrValue) {
+  const raw =
+    programOrValue && typeof programOrValue === 'object'
+      ? String(programOrValue.Imagen_Portada_Url || '').trim() ||
+        String(programOrValue.Imagen_Portada || '').trim()
+      : String(programOrValue || '').trim();
+
+  if (!raw) return COVER_PLACEHOLDER_SVG;
+  if (/^(https?:\/\/|data:image\/)/i.test(raw)) return raw;
+  if (/^[a-zA-Z0-9_-]{20,}$/.test(raw)) {
+    return `https://drive.google.com/thumbnail?id=${raw}&sz=w600`;
+  }
+  return COVER_PLACEHOLDER_SVG;
+}
+function getProgramTypeColor(tipoNombre, tiposPrograma = []) {
+  const rawTipo =
+    tipoNombre && typeof tipoNombre === 'object'
+      ? String(tipoNombre.Tipo_Programa || '').trim() ||
+        (String(tipoNombre.Estatus || '').trim() === 'Al aire' ? 'Programación Fija' : '')
+      : String(tipoNombre || '').trim();
+
+  const targetNorm = normalizeTextKey(rawTipo);
+  if (!targetNorm) return '#64748B';
+
+  const match = (tiposPrograma || []).find(
+    (item) => normalizeTextKey(item?.Nombre_Tipo) === targetNorm
+  );
+  const color = String(match?.Color || '').trim();
+  return /^#[0-9A-Fa-f]{6}$/.test(color) ? color : '#64748B';
+}
+function isSpecialProgramType(tipoNombre) {
+  return normalizeTextKey(tipoNombre).includes('especial');
+}
+function getProgramVisualMeta(programa, tiposPrograma = []) {
+  const rawTipo = String(programa?.Tipo_Programa || '').trim();
+  const estatus = String(programa?.Estatus || '').trim();
+  const tipo = rawTipo || (estatus === 'Al aire' ? 'Programación Fija' : '');
+  const color = getProgramTypeColor(tipo, tiposPrograma);
+  const esEspecial = isSpecialProgramType(tipo);
+  return { tipo, color, esEspecial };
 }
 function generateNextId(prefix, rows, idField) {
   let maxNum = 0;
@@ -481,6 +615,25 @@ function getStatusBadgeClass(status) {
 
 
 /* --- src/core/validators.js --- */
+const ESTADOS_PIEZA_REDES = Object.freeze([
+  'Sin empezar',
+  'Listo',
+  'PUBLICAR',
+  'Publicado',
+]);
+const ESTADOS_HISTORIA_REDES = Object.freeze([
+  'Sin empezar',
+  'Falta horario',
+  'Listo',
+  'PUBLICAR',
+  'Publicado',
+]);
+const ESTADOS_GENERAL_REDES = Object.freeze([
+  'Sin empezar',
+  'En proceso',
+  'Por publicar',
+  'Completo',
+]);
 function normalizePhoneVE(raw) {
   const digits = String(raw || '').replace(/[^\d+]/g, '');
   if (!digits) return '';
@@ -590,7 +743,9 @@ function validatePrograma(record) {
 function validateHorario(record, existingHorarios = []) {
   const errors = {};
   const dia = String(record?.Dia_Semana || '').trim();
+  const diaNorm = normalizeTextKey(dia);
   const hora = normalizeTime12h(record?.Hora_Emision);
+  const mins = timeToMinutes(hora);
 
   if (!String(record?.ID_Programa || '').trim()) {
     errors.ID_Programa = 'Selecciona un programa.';
@@ -602,12 +757,15 @@ function validateHorario(record, existingHorarios = []) {
     errors.Hora_Emision = 'Formato de hora inválido (usa hh:mm AM/PM).';
   }
 
-  const collision = existingHorarios.find(
-    (item) =>
-      item.ID_Horario !== record?.ID_Horario &&
-      item.Dia_Semana === dia &&
-      normalizeTime12h(item.Hora_Emision) === hora
-  );
+  const collision =
+    diaNorm && mins !== null
+      ? existingHorarios.find(
+          (item) =>
+            item.ID_Horario !== record?.ID_Horario &&
+            normalizeTextKey(item.Dia_Semana) === diaNorm &&
+            timeToMinutes(item.Hora_Emision) === mins
+        )
+      : null;
 
   return {
     valid: Object.keys(errors).length === 0,
@@ -619,18 +777,62 @@ function validateHorario(record, existingHorarios = []) {
 function findScheduleCollisions(horarios = []) {
   const buckets = new Map();
   for (const row of horarios) {
-    const key = `${row.Dia_Semana}__${normalizeTime12h(row.Hora_Emision)}`;
+    const diaNorm = normalizeTextKey(row?.Dia_Semana);
+    const mins = timeToMinutes(row?.Hora_Emision);
+    if (!diaNorm || mins === null) continue;
+    const key = `${diaNorm}|${mins}`;
     if (!buckets.has(key)) buckets.set(key, []);
     buckets.get(key).push(row.ID_Horario);
   }
 
   const collidedIds = new Set();
   for (const ids of buckets.values()) {
-    if (ids.length > 1) {
+    if (ids.length >= 2) {
       ids.forEach((id) => collidedIds.add(id));
     }
   }
   return collidedIds;
+}
+function validateTipoPrograma(record) {
+  const errors = {};
+  if (!String(record?.Nombre_Tipo || '').trim()) {
+    errors.Nombre_Tipo = 'El nombre del tipo de programa es obligatorio.';
+  }
+  const color = String(record?.Color || '').trim();
+  if (!/^#[0-9A-Fa-f]{6}$/.test(color)) {
+    errors.Color = 'Ingresa un color hexadecimal válido (#RRGGBB).';
+  }
+  return { valid: Object.keys(errors).length === 0, errors };
+}
+function validateControlRedes(record, programas = []) {
+  const errors = {};
+  const idPrograma = String(record?.ID_Programa || '').trim();
+  const programExists = (programas || []).some(
+    (prog) => String(prog?.ID_Programa || '').trim() === idPrograma
+  );
+
+  if (!idPrograma || !programExists) {
+    errors.ID_Programa = 'Selecciona un programa válido.';
+  }
+
+  for (const field of ['Foto', 'Post', 'Video_Promocional']) {
+    const val = String(record?.[field] || '').trim();
+    if (!ESTADOS_PIEZA_REDES.includes(val)) {
+      errors[field] = `Estado inválido para ${field}.`;
+    }
+  }
+
+  const historia = String(record?.Historia_Horario || '').trim();
+  if (!ESTADOS_HISTORIA_REDES.includes(historia)) {
+    errors.Historia_Horario = 'Estado inválido para Historia_Horario.';
+  }
+
+  const estadoGeneral = String(record?.Estado_General || '').trim();
+  if (!ESTADOS_GENERAL_REDES.includes(estadoGeneral)) {
+    errors.Estado_General = 'Estado inválido para Estado_General.';
+  }
+
+  return { valid: Object.keys(errors).length === 0, errors };
 }
 function validateConnectionConfig(cfg) {
   if (!cfg || cfg.mode === 'unconfigured') {
@@ -662,6 +864,15 @@ function validateConnectionConfig(cfg) {
 /* --- src/core/state.js --- */
 
 
+
+const DAY_ORDER_MAP = new Map(
+  DIAS_SEMANA.map((dia, index) => [normalizeTextKey(dia), index])
+);
+
+const ENTITY_STORE_MAP = {
+  controlRedes: 'CONTROL_REDES',
+  tiposPrograma: 'CONFIG_TIPOS_PROGRAMA',
+};
 
 const initialState = {
   route: 'dashboard',
@@ -696,6 +907,23 @@ function dispatch(action) {
   return currentState;
 }
 
+function normalizeDatasetState(raw) {
+  const base = createEmptyDataset();
+  const merged = { ...base, ...(raw || {}) };
+  const redes = Array.isArray(raw?.controlRedes)
+    ? raw.controlRedes
+    : Array.isArray(raw?.CONTROL_REDES)
+      ? raw.CONTROL_REDES
+      : [];
+  merged.CONTROL_REDES = redes;
+  merged.controlRedes = redes;
+  return merged;
+}
+
+function resolveStoreEntity(entity) {
+  return ENTITY_STORE_MAP[entity] || entity;
+}
+
 function reduce(state, action) {
   switch (action.type) {
     case 'SET_ROUTE':
@@ -713,7 +941,7 @@ function reduce(state, action) {
         mode: action.mode || 'unconfigured',
         isLocalOverlay: Boolean(action.isLocalOverlay),
         lastSyncAt: action.connected ? new Date().toISOString() : null,
-        data: { ...createEmptyDataset(), ...(action.data || {}) },
+        data: normalizeDatasetState(action.data),
       };
     case 'UPSERT_RECORD':
       return reduceUpsert(state, action.entity, action.record, action.idField);
@@ -725,20 +953,51 @@ function reduce(state, action) {
 }
 
 function reduceUpsert(state, entity, record, idField) {
-  const list = [...(state.data[entity] || [])];
-  const idx = list.findIndex((item) => item[idField] === record[idField]);
+  const targetEntity = resolveStoreEntity(entity);
+  const resolvedIdField =
+    idField || (targetEntity === 'CONTROL_REDES' ? 'ID_Control' : undefined);
+  const currentList =
+    targetEntity === 'CONTROL_REDES'
+      ? state.data.controlRedes || state.data.CONTROL_REDES || []
+      : state.data[targetEntity] || [];
+  const list = [...currentList];
+  const idx = resolvedIdField
+    ? list.findIndex((item) => item[resolvedIdField] === record[resolvedIdField])
+    : -1;
   if (idx >= 0) list[idx] = { ...list[idx], ...record };
   else list.push(record);
-  return { ...state, data: { ...state.data, [entity]: list } };
+
+  const nextData = { ...state.data, [targetEntity]: list };
+  if (targetEntity === 'CONTROL_REDES') {
+    nextData.controlRedes = list;
+  }
+  return { ...state, data: nextData };
 }
 
 function reduceDelete(state, entity, id, idField) {
+  const targetEntity = resolveStoreEntity(entity);
+  const resolvedIdField =
+    idField || (targetEntity === 'CONTROL_REDES' ? 'ID_Control' : undefined);
+  const currentList =
+    targetEntity === 'CONTROL_REDES'
+      ? state.data.controlRedes || state.data.CONTROL_REDES || []
+      : state.data[targetEntity] || [];
+  const filtered = currentList.filter((item) => item[resolvedIdField] !== id);
+
   const nextData = {
     ...state.data,
-    [entity]: (state.data[entity] || []).filter((item) => item[idField] !== id),
+    [targetEntity]: filtered,
   };
-  if (entity === 'PROGRAMAS') {
+  if (targetEntity === 'CONTROL_REDES') {
+    nextData.controlRedes = filtered;
+  }
+  if (targetEntity === 'PROGRAMAS') {
     nextData.HORARIOS = (state.data.HORARIOS || []).filter((h) => h.ID_Programa !== id);
+    const nextRedes = (state.data.controlRedes || state.data.CONTROL_REDES || []).filter(
+      (r) => r.ID_Programa !== id
+    );
+    nextData.CONTROL_REDES = nextRedes;
+    nextData.controlRedes = nextRedes;
   }
   return { ...state, data: nextData };
 }
@@ -755,7 +1014,9 @@ function selectProgramasEnriquecidos(state = currentState) {
     const locutorIds = parseEnumList(prog.Locutores);
     const locutores = locutorIds.map((id) => talentosMap.get(id)).filter(Boolean);
     const horarios = (horariosByProg.get(prog.ID_Programa) || []).sort(
-      (a, b) => timeToMinutes(a.Hora_Emision) - timeToMinutes(b.Hora_Emision)
+      (a, b) =>
+        (timeToMinutes(a.Hora_Emision) ?? Number.MAX_SAFE_INTEGER) -
+        (timeToMinutes(b.Hora_Emision) ?? Number.MAX_SAFE_INTEGER)
     );
     return { ...prog, locutorIds, locutores, horarios };
   });
@@ -775,13 +1036,74 @@ function selectTalentosEnriquecidos(state = currentState) {
   }));
 }
 function selectHorariosConChoques(state = currentState) {
-  const collided = findScheduleCollisions(state.data.HORARIOS);
-  const progMap = new Map(state.data.PROGRAMAS.map((p) => [p.ID_Programa, p]));
-  return state.data.HORARIOS.map((h) => ({
-    ...h,
-    programa: progMap.get(h.ID_Programa) || null,
-    hasCollision: collided.has(h.ID_Horario),
-  }));
+  const data = state?.data || state || {};
+  const horarios = data.HORARIOS || [];
+  const programas = data.PROGRAMAS || [];
+  const collided = findScheduleCollisions(horarios);
+  const progMap = new Map(programas.map((p) => [p.ID_Programa, p]));
+
+  return horarios
+    .map((h) => ({
+      ...h,
+      programa: progMap.get(h.ID_Programa) || null,
+      hasCollision: collided.has(h.ID_Horario),
+    }))
+    .sort((a, b) => {
+      const dayA = DAY_ORDER_MAP.get(normalizeTextKey(a.Dia_Semana)) ?? 99;
+      const dayB = DAY_ORDER_MAP.get(normalizeTextKey(b.Dia_Semana)) ?? 99;
+      if (dayA !== dayB) return dayA - dayB;
+      const minA = timeToMinutes(a.Hora_Emision) ?? Number.MAX_SAFE_INTEGER;
+      const minB = timeToMinutes(b.Hora_Emision) ?? Number.MAX_SAFE_INTEGER;
+      return minA - minB;
+    });
+}
+function selectControlRedesEnriquecido(state = currentState) {
+  const data = state?.data || state || {};
+  const controlRedes = data.controlRedes || data.CONTROL_REDES || [];
+  const programas = data.PROGRAMAS || [];
+  const talentos = data.TALENTOS || [];
+  const horarios = data.HORARIOS || [];
+  const tiposPrograma = data.CONFIG_TIPOS_PROGRAMA || data.tiposPrograma || [];
+
+  const progMap = new Map(programas.map((p) => [p.ID_Programa, p]));
+  const talentosMap = new Map(talentos.map((t) => [t.ID_Talento, t]));
+  const horariosCountByProg = new Map();
+
+  for (const h of horarios) {
+    const idProg = String(h?.ID_Programa || '').trim();
+    if (idProg) {
+      horariosCountByProg.set(idProg, (horariosCountByProg.get(idProg) || 0) + 1);
+    }
+  }
+
+  return controlRedes.map((item) => {
+    const idPrograma = String(item?.ID_Programa || '').trim();
+    const programa = progMap.get(idPrograma) || null;
+    const locutores = parseEnumList(programa?.Locutores)
+      .map((id) => talentosMap.get(id))
+      .filter(Boolean);
+    const locutoresNombres = locutores.map((t) => t.Nombre_Completo).filter(Boolean);
+    const visualMeta = getProgramVisualMeta(programa, tiposPrograma);
+    const cantidadHorarios = horariosCountByProg.get(idPrograma) || 0;
+    const piezas = [item.Foto, item.Historia_Horario, item.Post, item.Video_Promocional];
+    const publicadasCount = piezas.filter(
+      (val) => normalizeTextKey(val) === 'publicado'
+    ).length;
+
+    return {
+      ...item,
+      programa,
+      locutores,
+      locutoresNombres,
+      tipo: visualMeta.tipo,
+      color: visualMeta.color,
+      esEspecial: visualMeta.esEspecial,
+      tieneHorario: cantidadHorarios > 0,
+      cantidadHorarios,
+      publicadasCount,
+      totalPiezas: 4,
+    };
+  });
 }
 
 

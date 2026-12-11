@@ -4,8 +4,32 @@ import {
   ESTADOS_CAMPANA,
   ESTATUS_PROGRAMA,
   TIPOS_TALENTO,
+  normalizeTextKey,
   normalizeTime12h,
+  timeToMinutes,
 } from './formatters.js';
+
+export const ESTADOS_PIEZA_REDES = Object.freeze([
+  'Sin empezar',
+  'Listo',
+  'PUBLICAR',
+  'Publicado',
+]);
+
+export const ESTADOS_HISTORIA_REDES = Object.freeze([
+  'Sin empezar',
+  'Falta horario',
+  'Listo',
+  'PUBLICAR',
+  'Publicado',
+]);
+
+export const ESTADOS_GENERAL_REDES = Object.freeze([
+  'Sin empezar',
+  'En proceso',
+  'Por publicar',
+  'Completo',
+]);
 
 export function normalizePhoneVE(raw) {
   const digits = String(raw || '').replace(/[^\d+]/g, '');
@@ -122,7 +146,9 @@ export function validatePrograma(record) {
 export function validateHorario(record, existingHorarios = []) {
   const errors = {};
   const dia = String(record?.Dia_Semana || '').trim();
+  const diaNorm = normalizeTextKey(dia);
   const hora = normalizeTime12h(record?.Hora_Emision);
+  const mins = timeToMinutes(hora);
 
   if (!String(record?.ID_Programa || '').trim()) {
     errors.ID_Programa = 'Selecciona un programa.';
@@ -134,12 +160,15 @@ export function validateHorario(record, existingHorarios = []) {
     errors.Hora_Emision = 'Formato de hora inválido (usa hh:mm AM/PM).';
   }
 
-  const collision = existingHorarios.find(
-    (item) =>
-      item.ID_Horario !== record?.ID_Horario &&
-      item.Dia_Semana === dia &&
-      normalizeTime12h(item.Hora_Emision) === hora
-  );
+  const collision =
+    diaNorm && mins !== null
+      ? existingHorarios.find(
+          (item) =>
+            item.ID_Horario !== record?.ID_Horario &&
+            normalizeTextKey(item.Dia_Semana) === diaNorm &&
+            timeToMinutes(item.Hora_Emision) === mins
+        )
+      : null;
 
   return {
     valid: Object.keys(errors).length === 0,
@@ -152,18 +181,64 @@ export function validateHorario(record, existingHorarios = []) {
 export function findScheduleCollisions(horarios = []) {
   const buckets = new Map();
   for (const row of horarios) {
-    const key = `${row.Dia_Semana}__${normalizeTime12h(row.Hora_Emision)}`;
+    const diaNorm = normalizeTextKey(row?.Dia_Semana);
+    const mins = timeToMinutes(row?.Hora_Emision);
+    if (!diaNorm || mins === null) continue;
+    const key = `${diaNorm}|${mins}`;
     if (!buckets.has(key)) buckets.set(key, []);
     buckets.get(key).push(row.ID_Horario);
   }
 
   const collidedIds = new Set();
   for (const ids of buckets.values()) {
-    if (ids.length > 1) {
+    if (ids.length >= 2) {
       ids.forEach((id) => collidedIds.add(id));
     }
   }
   return collidedIds;
+}
+
+export function validateTipoPrograma(record) {
+  const errors = {};
+  if (!String(record?.Nombre_Tipo || '').trim()) {
+    errors.Nombre_Tipo = 'El nombre del tipo de programa es obligatorio.';
+  }
+  const color = String(record?.Color || '').trim();
+  if (!/^#[0-9A-Fa-f]{6}$/.test(color)) {
+    errors.Color = 'Ingresa un color hexadecimal válido (#RRGGBB).';
+  }
+  return { valid: Object.keys(errors).length === 0, errors };
+}
+
+export function validateControlRedes(record, programas = []) {
+  const errors = {};
+  const idPrograma = String(record?.ID_Programa || '').trim();
+  const programExists = (programas || []).some(
+    (prog) => String(prog?.ID_Programa || '').trim() === idPrograma
+  );
+
+  if (!idPrograma || !programExists) {
+    errors.ID_Programa = 'Selecciona un programa válido.';
+  }
+
+  for (const field of ['Foto', 'Post', 'Video_Promocional']) {
+    const val = String(record?.[field] || '').trim();
+    if (!ESTADOS_PIEZA_REDES.includes(val)) {
+      errors[field] = `Estado inválido para ${field}.`;
+    }
+  }
+
+  const historia = String(record?.Historia_Horario || '').trim();
+  if (!ESTADOS_HISTORIA_REDES.includes(historia)) {
+    errors.Historia_Horario = 'Estado inválido para Historia_Horario.';
+  }
+
+  const estadoGeneral = String(record?.Estado_General || '').trim();
+  if (!ESTADOS_GENERAL_REDES.includes(estadoGeneral)) {
+    errors.Estado_General = 'Estado inválido para Estado_General.';
+  }
+
+  return { valid: Object.keys(errors).length === 0, errors };
 }
 
 export function validateConnectionConfig(cfg) {

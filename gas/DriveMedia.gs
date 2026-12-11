@@ -4,6 +4,52 @@
 
 var COVERS_FOLDER_NAME_ = 'Portadas_Programas';
 
+function buildCoverIndexMap_() {
+  var map = {};
+  try {
+    var folder = findExistingCoversFolder_();
+    if (!folder) return map;
+    var files = folder.getFiles();
+    while (files.hasNext()) {
+      var file = files.next();
+      var nameKey = String(file.getName() || '').trim().toLowerCase();
+      if (nameKey && !map[nameKey]) {
+        map[nameKey] = file.getId();
+      }
+    }
+  } catch (ignoreErr) {
+    // Si Drive no es accesible en este contexto, retorna mapa vacío sin romper la carga inicial.
+  }
+  return map;
+}
+
+function resolveCoverUrl_(rawValue, coverMap) {
+  var raw = String(rawValue || '').trim();
+  if (!raw) return '';
+  if (/^(https?:\/\/|data:image\/)/i.test(raw)) {
+    return raw;
+  }
+
+  var normalizedPath = raw.replace(/\\/g, '/');
+  var prefix = COVERS_FOLDER_NAME_ + '/';
+  var fileName = normalizedPath.toLowerCase().indexOf(prefix.toLowerCase()) === 0
+    ? normalizedPath.slice(prefix.length)
+    : normalizedPath.split('/').pop();
+
+  var key = String(fileName || '').trim().toLowerCase();
+  if (!key || !coverMap) return '';
+
+  var fileId = coverMap[key];
+  if (!fileId) {
+    try {
+      fileId = coverMap[decodeURIComponent(key)];
+    } catch (ignoreErr) {
+      fileId = '';
+    }
+  }
+  return fileId ? ('https://drive.google.com/thumbnail?id=' + fileId + '&sz=w600') : '';
+}
+
 function uploadCoverToDrive(filePayload) {
   if (!filePayload || !filePayload.dataUrl) {
     throw new Error('No se recibió ninguna imagen para subir.');
@@ -26,9 +72,22 @@ function uploadCoverToDrive(filePayload) {
   var fileId = file.getId();
   return {
     fileId: fileId,
-    url: 'https://drive.google.com/thumbnail?id=' + fileId + '&sz=w1000',
+    path: COVERS_FOLDER_NAME_ + '/' + safeName,
+    url: 'https://drive.google.com/thumbnail?id=' + fileId + '&sz=w600',
     viewUrl: file.getUrl(),
   };
+}
+
+function findExistingCoversFolder_() {
+  var ss = getTargetSpreadsheet_();
+  var parentFolder = getSpreadsheetParentFolder_(ss);
+  var searchRoot = parentFolder || DriveApp;
+  var existing = searchRoot.getFoldersByName(COVERS_FOLDER_NAME_);
+  if (existing.hasNext()) {
+    return existing.next();
+  }
+  var fallback = DriveApp.getFoldersByName(COVERS_FOLDER_NAME_);
+  return fallback.hasNext() ? fallback.next() : null;
 }
 
 function getOrCreateCoversFolder_() {

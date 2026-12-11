@@ -7,6 +7,7 @@ export const SCHEMA_ENTITIES = [
   'HORARIOS',
   'CATALOGO_ACADEMICO',
   'CONFIG_TIPOS_PROGRAMA',
+  'CONTROL_REDES',
 ];
 
 export function createEmptyDataset() {
@@ -16,6 +17,8 @@ export function createEmptyDataset() {
     HORARIOS: [],
     CATALOGO_ACADEMICO: [],
     CONFIG_TIPOS_PROGRAMA: [],
+    CONTROL_REDES: [],
+    controlRedes: [],
   };
 }
 
@@ -166,6 +169,9 @@ export function parseCsvText(csvText) {
 function detectEntityFromHeaders(rows) {
   const sample = rows[0] || {};
   const keys = Object.keys(sample);
+  if (keys.includes('ID_Control') || (keys.includes('Historia_Horario') && keys.includes('Video_Promocional'))) {
+    return 'CONTROL_REDES';
+  }
   if (keys.includes('ID_Talento') || keys.includes('Nombre_Completo')) return 'TALENTOS';
   if (keys.includes('ID_Horario') || (keys.includes('Dia_Semana') && keys.includes('Hora_Emision') && !keys.includes('Nombre_Programa'))) {
     return 'HORARIOS';
@@ -177,6 +183,19 @@ function detectEntityFromHeaders(rows) {
   if (keys.includes('Decanato') && keys.includes('Carrera')) return 'CATALOGO_ACADEMICO';
   if (keys.includes('ID_Tipo') || keys.includes('Nombre_Tipo')) return 'CONFIG_TIPOS_PROGRAMA';
   return null;
+}
+
+function normalizeInitialDataset(raw) {
+  const base = createEmptyDataset();
+  const merged = { ...base, ...(raw || {}) };
+  const redes = Array.isArray(raw?.controlRedes)
+    ? raw.controlRedes
+    : Array.isArray(raw?.CONTROL_REDES)
+      ? raw.CONTROL_REDES
+      : [];
+  merged.CONTROL_REDES = redes;
+  merged.controlRedes = redes;
+  return merged;
 }
 
 function hydrateUnifiedCsvRows(dataset, rows) {
@@ -231,7 +250,7 @@ function normalizeProgramaCsvRows(rows) {
 async function loadCsvDataset(cfg) {
   const cachedRaw = localStorage.getItem(CSV_OVERLAY_KEY);
   if (cachedRaw) {
-    return { dataset: JSON.parse(cachedRaw), isLocalOverlay: true };
+    return { dataset: normalizeInitialDataset(JSON.parse(cachedRaw)), isLocalOverlay: true };
   }
 
   const dataset = createEmptyDataset();
@@ -246,12 +265,18 @@ async function loadCsvDataset(cfg) {
       if (!res.ok) throw new Error(`No se pudo descargar CSV (${slot}): HTTP ${res.status}`);
       const text = await res.text();
       const parsed = parseCsvText(text);
-      const detected = SCHEMA_ENTITIES.includes(slot) ? slot : detectEntityFromHeaders(parsed);
+      const normalizedSlot = slot === 'controlRedes' ? 'CONTROL_REDES' : slot;
+      const detected = SCHEMA_ENTITIES.includes(normalizedSlot)
+        ? normalizedSlot
+        : detectEntityFromHeaders(parsed);
 
       if (detected === 'PARRILLA_UNIFICADA') {
         hydrateUnifiedCsvRows(dataset, parsed);
       } else if (detected === 'PROGRAMAS') {
         dataset.PROGRAMAS = normalizeProgramaCsvRows(parsed);
+      } else if (detected === 'CONTROL_REDES') {
+        dataset.CONTROL_REDES = parsed;
+        dataset.controlRedes = parsed;
       } else if (detected && dataset[detected]) {
         dataset[detected] = parsed;
       }
@@ -262,6 +287,12 @@ async function loadCsvDataset(cfg) {
   return { dataset, isLocalOverlay: true };
 }
 
+function resolveApiEntity(entity) {
+  if (entity === 'controlRedes') return 'CONTROL_REDES';
+  if (entity === 'tiposPrograma') return 'CONFIG_TIPOS_PROGRAMA';
+  return entity;
+}
+
 function getIdKey(entity) {
   const map = {
     PROGRAMAS: 'ID_Programa',
@@ -269,27 +300,38 @@ function getIdKey(entity) {
     HORARIOS: 'ID_Horario',
     CONFIG_TIPOS_PROGRAMA: 'ID_Tipo',
     CATALOGO_ACADEMICO: '_rowKey',
+    CONTROL_REDES: 'ID_Control',
+    controlRedes: 'ID_Control',
+    tiposPrograma: 'ID_Tipo',
   };
   return map[entity] || 'id';
 }
 
 function mutateCsvOverlay(action, entity, payload) {
+  const canonicalEntity = resolveApiEntity(entity);
   const raw = localStorage.getItem(CSV_OVERLAY_KEY);
-  const dataset = raw ? JSON.parse(raw) : createEmptyDataset();
-  const list = dataset[entity] || [];
-  const idField = getIdKey(entity);
+  const dataset = normalizeInitialDataset(raw ? JSON.parse(raw) : createEmptyDataset());
+  const list = [...(dataset[canonicalEntity] || [])];
+  const idField = getIdKey(canonicalEntity);
 
   if (action === 'save') {
     const idVal = payload[idField];
     const index = list.findIndex((item) => item[idField] === idVal && idVal);
     if (index >= 0) list[index] = { ...list[index], ...payload };
     else list.push(payload);
-    dataset[entity] = list;
+    dataset[canonicalEntity] = list;
   } else if (action === 'delete') {
-    dataset[entity] = list.filter((item) => item[idField] !== payload.id);
-    if (entity === 'PROGRAMAS') {
+    dataset[canonicalEntity] = list.filter((item) => item[idField] !== payload.id);
+    if (canonicalEntity === 'PROGRAMAS') {
       dataset.HORARIOS = (dataset.HORARIOS || []).filter((h) => h.ID_Programa !== payload.id);
+      const nextRedes = (dataset.CONTROL_REDES || []).filter((r) => r.ID_Programa !== payload.id);
+      dataset.CONTROL_REDES = nextRedes;
+      dataset.controlRedes = nextRedes;
     }
+  }
+
+  if (canonicalEntity === 'CONTROL_REDES') {
+    dataset.controlRedes = dataset.CONTROL_REDES;
   }
 
   localStorage.setItem(CSV_OVERLAY_KEY, JSON.stringify(dataset));
@@ -301,15 +343,30 @@ export async function getInitialData() {
 
   if (cfg.mode === 'gas-native') {
     const data = await runGasNative('getInitialData');
-    return { connected: true, mode: 'gas-native', isLocalOverlay: false, data };
+    return {
+      connected: true,
+      mode: 'gas-native',
+      isLocalOverlay: false,
+      data: normalizeInitialDataset(data),
+    };
   }
   if (cfg.mode === 'gas-bridge') {
     const data = await fetchGasBridge(cfg.bridgeUrl, 'getInitialData', null, cfg.bridgeToken);
-    return { connected: true, mode: 'gas-bridge', isLocalOverlay: false, data };
+    return {
+      connected: true,
+      mode: 'gas-bridge',
+      isLocalOverlay: false,
+      data: normalizeInitialDataset(data),
+    };
   }
   if (cfg.mode === 'csv') {
     const { dataset, isLocalOverlay } = await loadCsvDataset(cfg);
-    return { connected: true, mode: 'csv', isLocalOverlay, data: dataset };
+    return {
+      connected: true,
+      mode: 'csv',
+      isLocalOverlay,
+      data: normalizeInitialDataset(dataset),
+    };
   }
 
   return {
