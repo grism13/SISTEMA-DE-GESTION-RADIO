@@ -95,6 +95,54 @@ function renderCategoriasCard(categorias) {
   `;
 }
 
+function cfgBecIsActivo(val) {
+  const norm = String(val ?? 'TRUE').trim().toLowerCase();
+  return norm !== 'false' && norm !== 'no' && norm !== '0';
+}
+
+function cfgBecRenderCard(becarios) {
+  const rows = becarios.length
+    ? becarios
+        .map((b) => {
+          const activo = cfgBecIsActivo(b.Activo);
+          return `
+            <tr>
+              <td><code>${escapeHtml(b.ID_Becario)}</code></td>
+              <td><strong>${escapeHtml(b.Nombre_Completo)}</strong></td>
+              <td>${escapeHtml(b.Area || '—')}</td>
+              <td>${escapeHtml(b.Rol || 'Becario')}</td>
+              <td>
+                <span class="badge ${activo ? 'badge--aire' : 'badge--fuera'}">${activo ? 'Activo' : 'Inactivo'}</span>
+              </td>
+              <td class="config-row-actions">
+                <button type="button" class="btn btn-secondary btn-sm" data-edit-becario="${escapeHtml(b.ID_Becario)}">Editar</button>
+                <button type="button" class="btn btn-danger btn-sm" data-del-becario="${escapeHtml(b.ID_Becario)}">Eliminar</button>
+              </td>
+            </tr>
+          `;
+        })
+        .join('')
+    : '<tr><td colspan="6" class="form-hint">No hay becarios o pasantes registrados.</td></tr>';
+
+  return `
+    <section class="card">
+      <div class="card-header">
+        <div>
+          <h2 class="card-title">Becarios / Pasantes</h2>
+          <p class="form-hint">Catálogo dinámico para <code>CONFIG_BECARIOS</code></p>
+        </div>
+        <button type="button" class="btn btn-primary btn-sm" id="btn-new-becario">+ Nuevo Becario</button>
+      </div>
+      <div class="table-wrap">
+        <table class="table">
+          <thead><tr><th>ID</th><th>Nombre</th><th>Área</th><th>Rol</th><th>Estado</th><th></th></tr></thead>
+          <tbody>${rows}</tbody>
+        </table>
+      </div>
+    </section>
+  `;
+}
+
 function renderCatalogoCard(catalogo) {
   const rows = catalogo.length
     ? catalogo
@@ -133,11 +181,12 @@ function renderCatalogoCard(catalogo) {
   `;
 }
 
-export function renderConfiguracionView(container, tipos, categorias, catalogo) {
+export function renderConfiguracionView(container, tipos, categorias, becarios, catalogo) {
   container.innerHTML = `
     <div class="config-grid">
       ${renderTiposCard(tipos)}
       ${renderCategoriasCard(categorias)}
+      ${cfgBecRenderCard(becarios)}
       ${renderCatalogoCard(catalogo)}
     </div>
   `;

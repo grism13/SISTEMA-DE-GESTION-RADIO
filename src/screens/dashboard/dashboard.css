@@ -100,7 +100,41 @@
 .dash-kpi-aire .dash-kpi-value { color: var(--color-status-aire); }
 .dash-kpi-talentos .dash-kpi-value { color: var(--color-brand-primary); }
 .dash-kpi-emisiones .dash-kpi-value { color: var(--color-info); }
-.dash-kpi-pendientes .dash-kpi-value { color: var(--color-status-proceso); }
+.dash-kpi-redes .dash-kpi-value { color: var(--color-status-proceso); }
+
+.dash-kpi-clickable {
+  cursor: pointer;
+  text-align: left;
+  width: 100%;
+}
+
+.dash-quick-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  background: var(--color-bg-surface);
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-lg);
+}
+
+.dash-quick-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.dash-list-item.is-live-now {
+  border-color: var(--color-status-aire);
+  background: color-mix(in srgb, var(--color-status-aire) 10%, var(--color-bg-surface));
+}
+
+.dash-list-item.is-next-up {
+  border-color: var(--color-brand-primary);
+  background: var(--color-brand-soft);
+}
 
 .dash-bottom-row {
   display: grid;

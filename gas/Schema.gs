@@ -53,6 +53,13 @@ var SCHEMA_SPEC_ = {
     'Nombre_Categoria',
     'Activa',
   ],
+  CONFIG_BECARIOS: [
+    'ID_Becario',
+    'Nombre_Completo',
+    'Area',
+    'Rol',
+    'Activo',
+  ],
   CONTROL_REDES: [
     'ID_Control',
     'ID_Programa',

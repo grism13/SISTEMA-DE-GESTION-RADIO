@@ -41,6 +41,7 @@ export function renderSidebar(container, state, handlers) {
     `;
   }).join('');
 
+  const reportesActive = state.route === 'reportes' ? 'is-active' : '';
   const configActive = state.route === 'configuracion' ? 'is-active' : '';
   const dotClass = getStatusDotClass(state);
 
@@ -60,7 +61,7 @@ export function renderSidebar(container, state, handlers) {
 
     <div class="sidebar-utils">
       <div class="sidebar-divider" aria-hidden="true"></div>
-      <button type="button" class="sidebar-btn" data-action="pdf" title="Generar Informe PDF" aria-label="Generar Informe PDF">
+      <button type="button" class="sidebar-btn ${reportesActive}" data-nav="reportes" title="Reportes Semanales" aria-label="Reportes Semanales" ${reportesActive ? 'aria-current="page"' : ''}>
         ${iconSvg('pdf')}
       </button>
       <button type="button" class="sidebar-btn ${configActive}" data-nav="configuracion" title="Configuración" aria-label="Configuración" ${configActive ? 'aria-current="page"' : ''}>

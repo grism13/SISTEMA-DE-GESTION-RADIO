@@ -8,6 +8,7 @@ export const SCHEMA_ENTITIES = [
   'CATALOGO_ACADEMICO',
   'CONFIG_TIPOS_PROGRAMA',
   'CONFIG_CATEGORIAS_PROGRAMA',
+  'CONFIG_BECARIOS',
   'CONTROL_REDES',
 ];
 
@@ -20,6 +21,8 @@ export function createEmptyDataset() {
     CONFIG_TIPOS_PROGRAMA: [],
     CONFIG_CATEGORIAS_PROGRAMA: [],
     configCategoriasPrograma: [],
+    CONFIG_BECARIOS: [],
+    configBecarios: [],
     CONTROL_REDES: [],
     controlRedes: [],
   };
@@ -175,6 +178,9 @@ function detectEntityFromHeaders(rows) {
   if (keys.includes('ID_Control') || (keys.includes('Historia_Horario') && keys.includes('Video_Promocional'))) {
     return 'CONTROL_REDES';
   }
+  if (keys.includes('ID_Becario') || (keys.includes('Nombre_Completo') && keys.includes('Area'))) {
+    return 'CONFIG_BECARIOS';
+  }
   if (keys.includes('ID_Talento') || keys.includes('Nombre_Completo')) return 'TALENTOS';
   if (keys.includes('ID_Horario') || (keys.includes('Dia_Semana') && keys.includes('Hora_Emision') && !keys.includes('Nombre_Programa'))) {
     return 'HORARIOS';
@@ -202,10 +208,17 @@ function normalizeInitialDataset(raw) {
     : Array.isArray(raw?.CONFIG_CATEGORIAS_PROGRAMA)
       ? raw.CONFIG_CATEGORIAS_PROGRAMA
       : [];
+  const becarios = Array.isArray(raw?.configBecarios)
+    ? raw.configBecarios
+    : Array.isArray(raw?.CONFIG_BECARIOS)
+      ? raw.CONFIG_BECARIOS
+      : [];
   merged.CONTROL_REDES = redes;
   merged.controlRedes = redes;
   merged.CONFIG_CATEGORIAS_PROGRAMA = categorias;
   merged.configCategoriasPrograma = categorias;
+  merged.CONFIG_BECARIOS = becarios;
+  merged.configBecarios = becarios;
   return merged;
 }
 
@@ -281,7 +294,9 @@ async function loadCsvDataset(cfg) {
           ? 'CONTROL_REDES'
           : slot === 'configCategoriasPrograma' || slot === 'categoriasPrograma'
             ? 'CONFIG_CATEGORIAS_PROGRAMA'
-            : slot;
+            : slot === 'configBecarios' || slot === 'becarios'
+              ? 'CONFIG_BECARIOS'
+              : slot;
       const detected = SCHEMA_ENTITIES.includes(normalizedSlot)
         ? normalizedSlot
         : detectEntityFromHeaders(parsed);
@@ -296,6 +311,9 @@ async function loadCsvDataset(cfg) {
       } else if (detected === 'CONFIG_CATEGORIAS_PROGRAMA') {
         dataset.CONFIG_CATEGORIAS_PROGRAMA = parsed;
         dataset.configCategoriasPrograma = parsed;
+      } else if (detected === 'CONFIG_BECARIOS') {
+        dataset.CONFIG_BECARIOS = parsed;
+        dataset.configBecarios = parsed;
       } else if (detected && dataset[detected]) {
         dataset[detected] = parsed;
       }
@@ -312,6 +330,9 @@ function resolveApiEntity(entity) {
   if (entity === 'configCategoriasPrograma' || entity === 'categoriasPrograma') {
     return 'CONFIG_CATEGORIAS_PROGRAMA';
   }
+  if (entity === 'configBecarios' || entity === 'becarios') {
+    return 'CONFIG_BECARIOS';
+  }
   return entity;
 }
 
@@ -322,12 +343,15 @@ function getIdKey(entity) {
     HORARIOS: 'ID_Horario',
     CONFIG_TIPOS_PROGRAMA: 'ID_Tipo',
     CONFIG_CATEGORIAS_PROGRAMA: 'ID_Categoria',
+    CONFIG_BECARIOS: 'ID_Becario',
     CATALOGO_ACADEMICO: '_rowKey',
     CONTROL_REDES: 'ID_Control',
     controlRedes: 'ID_Control',
     tiposPrograma: 'ID_Tipo',
     configCategoriasPrograma: 'ID_Categoria',
     categoriasPrograma: 'ID_Categoria',
+    configBecarios: 'ID_Becario',
+    becarios: 'ID_Becario',
   };
   return map[entity] || 'id';
 }
@@ -360,6 +384,9 @@ function mutateCsvOverlay(action, entity, payload) {
   }
   if (canonicalEntity === 'CONFIG_CATEGORIAS_PROGRAMA') {
     dataset.configCategoriasPrograma = dataset.CONFIG_CATEGORIAS_PROGRAMA;
+  }
+  if (canonicalEntity === 'CONFIG_BECARIOS') {
+    dataset.configBecarios = dataset.CONFIG_BECARIOS;
   }
 
   localStorage.setItem(CSV_OVERLAY_KEY, JSON.stringify(dataset));

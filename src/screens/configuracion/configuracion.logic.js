@@ -157,6 +157,118 @@ function openCategoriaModal(existing = null, onDone) {
   });
 }
 
+const CFG_BEC_ROLES = ['Becario', 'Pasante', 'Colaborador', 'Servicio Comunitario'];
+
+function cfgBecOpenModal(existing = null, onDone) {
+  const isEdit = Boolean(existing?.ID_Becario);
+  const rawActivo = String(existing?.Activo ?? 'TRUE').trim().toLowerCase();
+  const currentActivo = rawActivo !== 'false' && rawActivo !== 'no' && rawActivo !== '0';
+  const existingRol = String(existing?.Rol || 'Becario').trim() || 'Becario';
+  const isCustomRol = !CFG_BEC_ROLES.includes(existingRol);
+  const selectedRolOption = isCustomRol ? 'Otro' : existingRol;
+
+  openModal({
+    title: isEdit ? `Editar Becario (${existing.ID_Becario})` : 'Nuevo Becario / Pasante',
+    bodyHtml: `
+      <form id="cfg-bec-form" class="form-grid" novalidate>
+        <div class="form-field">
+          <label class="form-label" for="cfg-bec-nombre">Nombre completo *</label>
+          <input id="cfg-bec-nombre" class="input" type="text" required placeholder="Ej. María Pérez" value="${escapeHtml(existing?.Nombre_Completo || '')}" />
+        </div>
+        <div class="form-field">
+          <label class="form-label" for="cfg-bec-area">Área</label>
+          <input id="cfg-bec-area" class="input" type="text" placeholder="Ej. Comunicación Social, Diseño Gráfico, Producción" value="${escapeHtml(existing?.Area || '')}" />
+        </div>
+        <div class="form-field">
+          <label class="form-label" for="cfg-bec-rol-sel">Rol</label>
+          <select id="cfg-bec-rol-sel" class="select">
+            ${CFG_BEC_ROLES.map(
+              (r) => `<option value="${escapeHtml(r)}" ${selectedRolOption === r ? 'selected' : ''}>${escapeHtml(r)}</option>`
+            ).join('')}
+            <option value="Otro" ${selectedRolOption === 'Otro' ? 'selected' : ''}>Otro</option>
+          </select>
+          <input
+            id="cfg-bec-rol-custom"
+            class="input"
+            type="text"
+            placeholder="Especifica el rol personalizado..."
+            value="${isCustomRol ? escapeHtml(existingRol) : ''}"
+            style="margin-top:var(--space-2); display:${isCustomRol ? 'block' : 'none'};"
+          />
+        </div>
+        <div class="form-field">
+          <label class="form-label" for="cfg-bec-activo">Estado</label>
+          <select id="cfg-bec-activo" class="select">
+            <option value="TRUE" ${currentActivo ? 'selected' : ''}>Activo</option>
+            <option value="FALSE" ${!currentActivo ? 'selected' : ''}>Inactivo</option>
+          </select>
+        </div>
+        <p id="cfg-bec-err" class="form-error" role="alert" hidden></p>
+      </form>
+    `,
+    footerHtml: `
+      <button type="button" class="btn btn-secondary" data-modal-close>Cancelar</button>
+      <button type="submit" form="cfg-bec-form" class="btn btn-primary" id="btn-save-cfg-bec">Guardar</button>
+    `,
+    onMount: (panel, close) => {
+      const form = panel.querySelector('#cfg-bec-form');
+      const errEl = panel.querySelector('#cfg-bec-err');
+      const rolSelEl = panel.querySelector('#cfg-bec-rol-sel');
+      const rolCustomEl = panel.querySelector('#cfg-bec-rol-custom');
+      panel.querySelector('[data-modal-close]')?.addEventListener('click', close);
+
+      rolSelEl?.addEventListener('change', () => {
+        const showCustom = rolSelEl.value === 'Otro';
+        rolCustomEl.style.display = showCustom ? 'block' : 'none';
+        if (showCustom) rolCustomEl.focus();
+      });
+
+      form.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        const nombre = panel.querySelector('#cfg-bec-nombre').value.trim();
+        if (!nombre) {
+          errEl.textContent = 'El nombre completo del becario es obligatorio.';
+          errEl.hidden = false;
+          return;
+        }
+        const rolSel = rolSelEl.value;
+        const rolCustom = rolCustomEl.value.trim();
+        if (rolSel === 'Otro' && !rolCustom) {
+          errEl.textContent = 'Especifica el rol personalizado.';
+          errEl.hidden = false;
+          return;
+        }
+        const finalRol = rolSel === 'Otro' ? rolCustom : rolSel;
+
+        const list = getState().data.CONFIG_BECARIOS || getState().data.configBecarios || [];
+        const record = {
+          ID_Becario: existing?.ID_Becario || generateNextId('BEC', list, 'ID_Becario'),
+          Nombre_Completo: nombre,
+          Area: panel.querySelector('#cfg-bec-area').value.trim(),
+          Rol: finalRol,
+          Activo: panel.querySelector('#cfg-bec-activo').value,
+        };
+        try {
+          const saved = await saveRecord('CONFIG_BECARIOS', record);
+          const finalRec = saved?.ID_Becario ? { ...record, ...saved } : record;
+          dispatch({
+            type: 'UPSERT_RECORD',
+            entity: 'CONFIG_BECARIOS',
+            record: finalRec,
+            idField: 'ID_Becario',
+          });
+          showToast({ message: 'Becario / pasante guardado.', type: 'success' });
+          close();
+          onDone();
+        } catch (err) {
+          errEl.textContent = err.message || 'No se pudo guardar.';
+          errEl.hidden = false;
+        }
+      });
+    },
+  });
+}
+
 function openCatalogoModal(existing = null, onDone) {
   const isEdit = Boolean(existing);
   openModal({
@@ -232,12 +344,13 @@ export function mountConfiguracionScreen(container) {
     const state = getState();
     const tipos = state.data.CONFIG_TIPOS_PROGRAMA || [];
     const categorias = state.data.configCategoriasPrograma || state.data.CONFIG_CATEGORIAS_PROGRAMA || [];
+    const becarios = state.data.configBecarios || state.data.CONFIG_BECARIOS || [];
     const catalogo = (state.data.CATALOGO_ACADEMICO || []).map((c) => ({
       ...c,
       _rowKey: c._rowKey || `${c.Decanato}||${c.Carrera}`,
     }));
 
-    renderConfiguracionView(container, tipos, categorias, catalogo);
+    renderConfiguracionView(container, tipos, categorias, becarios, catalogo);
 
     container.querySelector('#btn-new-tipo')?.addEventListener('click', () => openTipoModal(null, paint));
     container.querySelectorAll('[data-edit-tipo]').forEach((btn) => {
@@ -276,6 +389,28 @@ export function mountConfiguracionScreen(container) {
           await deleteRecord('CONFIG_CATEGORIAS_PROGRAMA', id);
           dispatch({ type: 'DELETE_RECORD', entity: 'CONFIG_CATEGORIAS_PROGRAMA', id, idField: 'ID_Categoria' });
           showToast({ message: 'Categoría eliminada.', type: 'success' });
+          paint();
+        } catch (err) {
+          showToast({ message: err.message, type: 'error' });
+        }
+      });
+    });
+
+    container.querySelector('#btn-new-becario')?.addEventListener('click', () => cfgBecOpenModal(null, paint));
+    container.querySelectorAll('[data-edit-becario]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const target = becarios.find((b) => b.ID_Becario === btn.dataset.editBecario);
+        if (target) cfgBecOpenModal(target, paint);
+      });
+    });
+    container.querySelectorAll('[data-del-becario]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const id = btn.dataset.delBecario;
+        if (!window.confirm(`¿Eliminar becario ${id}?`)) return;
+        try {
+          await deleteRecord('CONFIG_BECARIOS', id);
+          dispatch({ type: 'DELETE_RECORD', entity: 'CONFIG_BECARIOS', id, idField: 'ID_Becario' });
+          showToast({ message: 'Becario eliminado.', type: 'success' });
           paint();
         } catch (err) {
           showToast({ message: err.message, type: 'error' });

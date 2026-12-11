@@ -12,6 +12,7 @@ const SCHEMA_ENTITIES = [
   'CATALOGO_ACADEMICO',
   'CONFIG_TIPOS_PROGRAMA',
   'CONFIG_CATEGORIAS_PROGRAMA',
+  'CONFIG_BECARIOS',
   'CONTROL_REDES',
 ];
 function createEmptyDataset() {
@@ -23,6 +24,8 @@ function createEmptyDataset() {
     CONFIG_TIPOS_PROGRAMA: [],
     CONFIG_CATEGORIAS_PROGRAMA: [],
     configCategoriasPrograma: [],
+    CONFIG_BECARIOS: [],
+    configBecarios: [],
     CONTROL_REDES: [],
     controlRedes: [],
   };
@@ -173,6 +176,9 @@ function detectEntityFromHeaders(rows) {
   if (keys.includes('ID_Control') || (keys.includes('Historia_Horario') && keys.includes('Video_Promocional'))) {
     return 'CONTROL_REDES';
   }
+  if (keys.includes('ID_Becario') || (keys.includes('Nombre_Completo') && keys.includes('Area'))) {
+    return 'CONFIG_BECARIOS';
+  }
   if (keys.includes('ID_Talento') || keys.includes('Nombre_Completo')) return 'TALENTOS';
   if (keys.includes('ID_Horario') || (keys.includes('Dia_Semana') && keys.includes('Hora_Emision') && !keys.includes('Nombre_Programa'))) {
     return 'HORARIOS';
@@ -200,10 +206,17 @@ function normalizeInitialDataset(raw) {
     : Array.isArray(raw?.CONFIG_CATEGORIAS_PROGRAMA)
       ? raw.CONFIG_CATEGORIAS_PROGRAMA
       : [];
+  const becarios = Array.isArray(raw?.configBecarios)
+    ? raw.configBecarios
+    : Array.isArray(raw?.CONFIG_BECARIOS)
+      ? raw.CONFIG_BECARIOS
+      : [];
   merged.CONTROL_REDES = redes;
   merged.controlRedes = redes;
   merged.CONFIG_CATEGORIAS_PROGRAMA = categorias;
   merged.configCategoriasPrograma = categorias;
+  merged.CONFIG_BECARIOS = becarios;
+  merged.configBecarios = becarios;
   return merged;
 }
 
@@ -279,7 +292,9 @@ async function loadCsvDataset(cfg) {
           ? 'CONTROL_REDES'
           : slot === 'configCategoriasPrograma' || slot === 'categoriasPrograma'
             ? 'CONFIG_CATEGORIAS_PROGRAMA'
-            : slot;
+            : slot === 'configBecarios' || slot === 'becarios'
+              ? 'CONFIG_BECARIOS'
+              : slot;
       const detected = SCHEMA_ENTITIES.includes(normalizedSlot)
         ? normalizedSlot
         : detectEntityFromHeaders(parsed);
@@ -294,6 +309,9 @@ async function loadCsvDataset(cfg) {
       } else if (detected === 'CONFIG_CATEGORIAS_PROGRAMA') {
         dataset.CONFIG_CATEGORIAS_PROGRAMA = parsed;
         dataset.configCategoriasPrograma = parsed;
+      } else if (detected === 'CONFIG_BECARIOS') {
+        dataset.CONFIG_BECARIOS = parsed;
+        dataset.configBecarios = parsed;
       } else if (detected && dataset[detected]) {
         dataset[detected] = parsed;
       }
@@ -310,6 +328,9 @@ function resolveApiEntity(entity) {
   if (entity === 'configCategoriasPrograma' || entity === 'categoriasPrograma') {
     return 'CONFIG_CATEGORIAS_PROGRAMA';
   }
+  if (entity === 'configBecarios' || entity === 'becarios') {
+    return 'CONFIG_BECARIOS';
+  }
   return entity;
 }
 
@@ -320,12 +341,15 @@ function getIdKey(entity) {
     HORARIOS: 'ID_Horario',
     CONFIG_TIPOS_PROGRAMA: 'ID_Tipo',
     CONFIG_CATEGORIAS_PROGRAMA: 'ID_Categoria',
+    CONFIG_BECARIOS: 'ID_Becario',
     CATALOGO_ACADEMICO: '_rowKey',
     CONTROL_REDES: 'ID_Control',
     controlRedes: 'ID_Control',
     tiposPrograma: 'ID_Tipo',
     configCategoriasPrograma: 'ID_Categoria',
     categoriasPrograma: 'ID_Categoria',
+    configBecarios: 'ID_Becario',
+    becarios: 'ID_Becario',
   };
   return map[entity] || 'id';
 }
@@ -358,6 +382,9 @@ function mutateCsvOverlay(action, entity, payload) {
   }
   if (canonicalEntity === 'CONFIG_CATEGORIAS_PROGRAMA') {
     dataset.configCategoriasPrograma = dataset.CONFIG_CATEGORIAS_PROGRAMA;
+  }
+  if (canonicalEntity === 'CONFIG_BECARIOS') {
+    dataset.configBecarios = dataset.CONFIG_BECARIOS;
   }
 
   localStorage.setItem(CSV_OVERLAY_KEY, JSON.stringify(dataset));
@@ -1014,6 +1041,8 @@ const ENTITY_STORE_MAP = {
   tiposPrograma: 'CONFIG_TIPOS_PROGRAMA',
   configCategoriasPrograma: 'CONFIG_CATEGORIAS_PROGRAMA',
   categoriasPrograma: 'CONFIG_CATEGORIAS_PROGRAMA',
+  configBecarios: 'CONFIG_BECARIOS',
+  becarios: 'CONFIG_BECARIOS',
 };
 
 const initialState = {
@@ -1062,10 +1091,17 @@ function normalizeDatasetState(raw) {
     : Array.isArray(raw?.CONFIG_CATEGORIAS_PROGRAMA)
       ? raw.CONFIG_CATEGORIAS_PROGRAMA
       : [];
+  const becarios = Array.isArray(raw?.configBecarios)
+    ? raw.configBecarios
+    : Array.isArray(raw?.CONFIG_BECARIOS)
+      ? raw.CONFIG_BECARIOS
+      : [];
   merged.CONTROL_REDES = redes;
   merged.controlRedes = redes;
   merged.CONFIG_CATEGORIAS_PROGRAMA = categorias;
   merged.configCategoriasPrograma = categorias;
+  merged.CONFIG_BECARIOS = becarios;
+  merged.configBecarios = becarios;
   return merged;
 }
 
@@ -1109,13 +1145,17 @@ function reduceUpsert(state, entity, record, idField) {
       ? 'ID_Control'
       : targetEntity === 'CONFIG_CATEGORIAS_PROGRAMA'
         ? 'ID_Categoria'
-        : undefined);
+        : targetEntity === 'CONFIG_BECARIOS'
+          ? 'ID_Becario'
+          : undefined);
   const currentList =
     targetEntity === 'CONTROL_REDES'
       ? state.data.controlRedes || state.data.CONTROL_REDES || []
       : targetEntity === 'CONFIG_CATEGORIAS_PROGRAMA'
         ? state.data.configCategoriasPrograma || state.data.CONFIG_CATEGORIAS_PROGRAMA || []
-        : state.data[targetEntity] || [];
+        : targetEntity === 'CONFIG_BECARIOS'
+          ? state.data.configBecarios || state.data.CONFIG_BECARIOS || []
+          : state.data[targetEntity] || [];
   const list = [...currentList];
   const idx = resolvedIdField
     ? list.findIndex((item) => item[resolvedIdField] === record[resolvedIdField])
@@ -1130,6 +1170,9 @@ function reduceUpsert(state, entity, record, idField) {
   if (targetEntity === 'CONFIG_CATEGORIAS_PROGRAMA') {
     nextData.configCategoriasPrograma = list;
   }
+  if (targetEntity === 'CONFIG_BECARIOS') {
+    nextData.configBecarios = list;
+  }
   return { ...state, data: nextData };
 }
 
@@ -1141,13 +1184,17 @@ function reduceDelete(state, entity, id, idField) {
       ? 'ID_Control'
       : targetEntity === 'CONFIG_CATEGORIAS_PROGRAMA'
         ? 'ID_Categoria'
-        : undefined);
+        : targetEntity === 'CONFIG_BECARIOS'
+          ? 'ID_Becario'
+          : undefined);
   const currentList =
     targetEntity === 'CONTROL_REDES'
       ? state.data.controlRedes || state.data.CONTROL_REDES || []
       : targetEntity === 'CONFIG_CATEGORIAS_PROGRAMA'
         ? state.data.configCategoriasPrograma || state.data.CONFIG_CATEGORIAS_PROGRAMA || []
-        : state.data[targetEntity] || [];
+        : targetEntity === 'CONFIG_BECARIOS'
+          ? state.data.configBecarios || state.data.CONFIG_BECARIOS || []
+          : state.data[targetEntity] || [];
   const filtered = currentList.filter((item) => item[resolvedIdField] !== id);
 
   const nextData = {
@@ -1159,6 +1206,9 @@ function reduceDelete(state, entity, id, idField) {
   }
   if (targetEntity === 'CONFIG_CATEGORIAS_PROGRAMA') {
     nextData.configCategoriasPrograma = filtered;
+  }
+  if (targetEntity === 'CONFIG_BECARIOS') {
+    nextData.configBecarios = filtered;
   }
   if (targetEntity === 'PROGRAMAS') {
     nextData.HORARIOS = (state.data.HORARIOS || []).filter((h) => h.ID_Programa !== id);
@@ -1283,6 +1333,7 @@ const ROUTES = Object.freeze({
   talentos: { id: 'talentos', label: 'Talentos' },
   horarios: { id: 'horarios', label: 'Horarios' },
   redes: { id: 'redes', label: 'Control de Redes' },
+  reportes: { id: 'reportes', label: 'Reportes Semanales' },
   configuracion: { id: 'configuracion', label: 'Configuración' },
 });
 
@@ -1396,6 +1447,7 @@ function renderSidebar(container, state, handlers) {
     `;
   }).join('');
 
+  const reportesActive = state.route === 'reportes' ? 'is-active' : '';
   const configActive = state.route === 'configuracion' ? 'is-active' : '';
   const dotClass = getStatusDotClass(state);
 
@@ -1415,7 +1467,7 @@ function renderSidebar(container, state, handlers) {
 
     <div class="sidebar-utils">
       <div class="sidebar-divider" aria-hidden="true"></div>
-      <button type="button" class="sidebar-btn" data-action="pdf" title="Generar Informe PDF" aria-label="Generar Informe PDF">
+      <button type="button" class="sidebar-btn ${reportesActive}" data-nav="reportes" title="Reportes Semanales" aria-label="Reportes Semanales" ${reportesActive ? 'aria-current="page"' : ''}>
         ${iconSvg('pdf')}
       </button>
       <button type="button" class="sidebar-btn ${configActive}" data-nav="configuracion" title="Configuración" aria-label="Configuración" ${configActive ? 'aria-current="page"' : ''}>
@@ -2058,12 +2110,363 @@ async function generateWeeklyPdfReport() {
   }
 }
 
+function buildVisualPrintableHtml(payload) {
+  const { periodLabel, kpis, narrativeSections, becariosGroups = [], charts } = payload;
+  const narrativeHtml = narrativeSections
+    .map(
+      (sec) => `
+      <div class="section">
+        <h2>${escapeHtml(sec.label)}</h2>
+        <p class="narrative">${escapeHtml(sec.value).replace(/\n/g, '<br>')}</p>
+      </div>`
+    )
+    .join('');
+
+  const becariosHtml = becariosGroups.length
+    ? `
+      <div class="section">
+        <h2>Tareas y trabajos de los becarios / pasantes</h2>
+        ${becariosGroups
+          .map(
+            (g) => `
+            <div style="margin-bottom:8px;">
+              <strong>${escapeHtml(g.nombre)}</strong>${g.meta ? ` <span style="color:#475569;">(${escapeHtml(g.meta)})</span>` : ''}
+              <ul style="margin:3px 0 0 18px; padding:0;">
+                ${g.tareas.map((t) => `<li style="margin-bottom:2px;">${escapeHtml(t)}</li>`).join('')}
+              </ul>
+            </div>`
+          )
+          .join('')}
+      </div>`
+    : '';
+
+  const chartsHtml = charts
+    .map(
+      (ch) => `
+      <div class="chart-box">
+        <h3>${escapeHtml(ch.title)}</h3>
+        <img src="${ch.dataUrl}" alt="${escapeHtml(ch.title)}" />
+      </div>`
+    )
+    .join('');
+
+  return `<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <title>Informe Semanal - Unimar Radio Global</title>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; color: #0f172a; margin: 18px; font-size: 12px; }
+    .header { background: #0b2545; color: #fff; padding: 14px 18px; border-radius: 8px; margin-bottom: 14px; }
+    .header h1 { margin: 0 0 4px; font-size: 17px; }
+    .header p { margin: 0; font-size: 11px; opacity: 0.9; }
+    .kpis { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 14px; }
+    .kpi { border: 1px solid #cbd5e1; background: #f8fafc; border-radius: 6px; padding: 10px 12px; }
+    .kpi span { display: block; font-size: 11px; color: #475569; }
+    .kpi strong { font-size: 18px; color: #0f172a; }
+    .section { margin-bottom: 12px; page-break-inside: avoid; break-inside: avoid; }
+    h2 { font-size: 13px; color: #0b2545; margin: 10px 0 4px; border-bottom: 1px solid #e2e8f0; padding-bottom: 3px; }
+    .narrative { margin: 0; line-height: 1.45; color: #1e293b; }
+    .charts { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .chart-box { border: 1px solid #e2e8f0; border-radius: 8px; padding: 10px; page-break-inside: avoid; break-inside: avoid; background: #fff; }
+    .chart-box h3 { margin: 0 0 6px; font-size: 12px; color: #0b2545; }
+    .chart-box img { width: 100%; height: auto; display: block; }
+    .actions { margin-bottom: 12px; }
+    .btn { padding: 8px 14px; background: #0f4c81; color: #fff; border: none; border-radius: 6px; cursor: pointer; font-weight: 600; }
+    @media print {
+      .actions { display: none; }
+      body { margin: 10mm; }
+      .header { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    }
+  </style>
+</head>
+<body>
+  <div class="actions"><button class="btn" onclick="window.print()">Imprimir / Guardar como PDF</button></div>
+  <div class="header">
+    <h1>UNIMAR RADIO GLOBAL — Informe Semanal de Gestión</h1>
+    <p>Periodo: ${escapeHtml(periodLabel)}</p>
+  </div>
+  <div class="kpis">
+    <div class="kpi"><span>Programas Al Aire</span><strong>${escapeHtml(String(kpis.alAire))}</strong></div>
+    <div class="kpi"><span>Total Talentos</span><strong>${escapeHtml(String(kpis.totalTalentos))}</strong></div>
+    <div class="kpi"><span>Emisiones Semanales</span><strong>${escapeHtml(String(kpis.emisionesSemanales))}</strong></div>
+  </div>
+  ${narrativeHtml}
+  ${becariosHtml}
+  <div class="charts">${chartsHtml}</div>
+</body>
+</html>`;
+}
+async function exportVisualWeeklyPdf(payload) {
+  const { fileDate, periodLabel, kpis, narrativeSections, becariosGroups = [], charts } = payload;
+  try {
+    const JsPDF = await loadJsPdfLibraries();
+    const doc = new JsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+    const pageW = 210;
+    const pageH = 297;
+    const margin = 14;
+    const contentW = pageW - margin * 2;
+
+    // Header
+    doc.setFillColor(11, 37, 69);
+    doc.rect(0, 0, pageW, 25, 'F');
+    doc.setTextColor(255, 255, 255);
+    doc.setFontSize(15);
+    doc.text('UNIMAR RADIO GLOBAL', margin, 11);
+    doc.setFontSize(10);
+    doc.text(`Informe Semanal de Gestión · Periodo: ${periodLabel}`, margin, 19);
+
+    // 3 KPIs
+    let y = 31;
+    const kpiList = [
+      { label: 'Programas Al Aire', value: String(kpis.alAire) },
+      { label: 'Total Talentos', value: String(kpis.totalTalentos) },
+      { label: 'Emisiones Semanales', value: String(kpis.emisionesSemanales) },
+    ];
+    const gap = 4;
+    const cardW = (contentW - gap * 2) / 3;
+    kpiList.forEach((k, idx) => {
+      const x = margin + idx * (cardW + gap);
+      doc.setFillColor(248, 250, 252);
+      doc.setDrawColor(203, 213, 225);
+      doc.roundedRect(x, y, cardW, 17, 2, 2, 'FD');
+      doc.setTextColor(71, 85, 105);
+      doc.setFontSize(8);
+      doc.text(k.label, x + 3, y + 6);
+      doc.setTextColor(15, 23, 42);
+      doc.setFontSize(13);
+      doc.text(k.value, x + 3, y + 13.5);
+    });
+    y += 23;
+
+    // Narrative sections (omit empty ones)
+    for (const sec of narrativeSections) {
+      if (y > pageH - 34) {
+        doc.addPage();
+        y = 16;
+      }
+      doc.setTextColor(11, 37, 69);
+      doc.setFontSize(11);
+      doc.text(sec.label, margin, y);
+      y += 2;
+      doc.setDrawColor(226, 232, 240);
+      doc.line(margin, y, pageW - margin, y);
+      y += 5;
+      doc.setTextColor(30, 41, 59);
+      doc.setFontSize(9.5);
+      const lines = doc.splitTextToSize(sec.value, contentW);
+      for (const line of lines) {
+        if (y > pageH - 16) {
+          doc.addPage();
+          y = 16;
+        }
+        doc.text(line, margin, y);
+        y += 4.5;
+      }
+      y += 4;
+    }
+
+    // Grouped Becarios / Pasantes activities (omitted if empty)
+    if (becariosGroups.length > 0) {
+      if (y > pageH - 36) {
+        doc.addPage();
+        y = 16;
+      }
+      doc.setTextColor(11, 37, 69);
+      doc.setFontSize(11);
+      doc.text('Tareas y trabajos de los becarios / pasantes', margin, y);
+      y += 2;
+      doc.setDrawColor(226, 232, 240);
+      doc.line(margin, y, pageW - margin, y);
+      y += 5;
+
+      for (const g of becariosGroups) {
+        if (y > pageH - 24) {
+          doc.addPage();
+          y = 16;
+        }
+        const headerText = g.meta ? `${g.nombre} (${g.meta})` : g.nombre;
+        doc.setTextColor(15, 23, 42);
+        doc.setFontSize(9.5);
+        doc.setFont(undefined, 'bold');
+        doc.text(headerText, margin, y);
+        doc.setFont(undefined, 'normal');
+        y += 4.5;
+
+        doc.setTextColor(30, 41, 59);
+        doc.setFontSize(9);
+        for (const tarea of g.tareas) {
+          const bulletLines = doc.splitTextToSize(`• ${tarea}`, contentW - 4);
+          for (const bl of bulletLines) {
+            if (y > pageH - 16) {
+              doc.addPage();
+              y = 16;
+            }
+            doc.text(bl, margin + 3, y);
+            y += 4.2;
+          }
+        }
+        y += 2.5;
+      }
+      y += 2;
+    }
+
+    // Charts in compact 2-column or stacked layout without splitting any chart
+    const colGap = 5;
+    const halfW = (contentW - colGap) / 2;
+    let colIdx = 0;
+    let rowMaxH = 0;
+
+    for (const ch of charts) {
+      if (!ch.dataUrl) continue;
+      const useFullWidth = ch.layout === 'wide';
+      const drawW = useFullWidth ? contentW : halfW;
+      const ratio = ch.width && ch.height ? ch.height / ch.width : 0.62;
+      const imgH = Math.min(drawW * ratio, useFullWidth ? 78 : 68);
+      const blockH = imgH + 8;
+
+      if (useFullWidth && colIdx !== 0) {
+        y += rowMaxH + 5;
+        colIdx = 0;
+        rowMaxH = 0;
+      }
+
+      if (y + blockH > pageH - 14) {
+        doc.addPage();
+        y = 16;
+        colIdx = 0;
+        rowMaxH = 0;
+      }
+
+      const x = useFullWidth ? margin : margin + colIdx * (halfW + colGap);
+      doc.setDrawColor(226, 232, 240);
+      doc.setFillColor(255, 255, 255);
+      doc.roundedRect(x, y, drawW, blockH, 2, 2, 'FD');
+      doc.setTextColor(11, 37, 69);
+      doc.setFontSize(9);
+      doc.text(ch.title, x + 3, y + 5.5);
+      doc.addImage(ch.dataUrl, 'PNG', x + 2, y + 7, drawW - 4, imgH);
+
+      if (useFullWidth) {
+        y += blockH + 5;
+      } else {
+        rowMaxH = Math.max(rowMaxH, blockH);
+        if (colIdx === 1) {
+          y += rowMaxH + 5;
+          colIdx = 0;
+          rowMaxH = 0;
+        } else {
+          colIdx = 1;
+        }
+      }
+    }
+
+    doc.save(`Unimar-Radio-Informe-Semanal-${fileDate}.pdf`);
+    showToast({ message: 'Informe Semanal PDF descargado.', type: 'success' });
+    return { ok: true, mode: 'jspdf' };
+  } catch {
+    const printWin = window.open('', '_blank', 'width=980,height=740');
+    if (!printWin) {
+      showToast({
+        message: 'El navegador bloqueó la ventana de impresión. Habilita pop-ups para imprimir el PDF.',
+        type: 'error',
+      });
+      return { ok: false };
+    }
+    printWin.document.open();
+    printWin.document.write(buildVisualPrintableHtml(payload));
+    printWin.document.close();
+    printWin.focus();
+    setTimeout(() => {
+      try {
+        printWin.print();
+      } catch {
+        // Manual print
+      }
+    }, 250);
+    showToast({
+      message: 'Sin CDN disponible: se abrió la vista de impresión para guardar como PDF.',
+      type: 'info',
+    });
+    return { ok: true, mode: 'print-fallback' };
+  }
+}
+
 
 /* --- src/screens/dashboard/dashboard.view.js --- */
 
-function renderTasksPanel(tasks) {
-  const pendingHtml = tasks.pendingPrograms.length
-    ? tasks.pendingPrograms
+function dashRenderKpiRow(kpis) {
+  return `
+    <section class="dash-kpis-row" aria-label="Indicadores clave">
+      <article class="dash-kpi-card dash-kpi-aire">
+        <span class="dash-kpi-label">Programas Al aire</span>
+        <strong class="dash-kpi-value">${kpis.alAire}</strong>
+        <span class="dash-kpi-meta">${kpis.enProcesoPendientes} En proceso / Pendientes${kpis.tipoSummary ? ` · ${escapeHtml(kpis.tipoSummary)}` : ''}</span>
+      </article>
+      <article class="dash-kpi-card dash-kpi-emisiones">
+        <span class="dash-kpi-label">Emisiones semanales activas</span>
+        <strong class="dash-kpi-value">${kpis.emisionesSemanales}</strong>
+        <span class="dash-kpi-meta">Solo programas Al aire</span>
+      </article>
+      <article class="dash-kpi-card dash-kpi-talentos">
+        <span class="dash-kpi-label">Talentos registrados</span>
+        <strong class="dash-kpi-value">${kpis.totalTalentos}</strong>
+        <span class="dash-kpi-meta">${escapeHtml(kpis.talentosBreakdown)}</span>
+      </article>
+      <button type="button" class="dash-kpi-card dash-kpi-redes dash-kpi-clickable" data-dash-nav="redes" title="Ir a Control de Redes">
+        <span class="dash-kpi-label">Avance de Redes</span>
+        <strong class="dash-kpi-value">${kpis.redesCompletos} / ${kpis.totalProgramas}</strong>
+        <span class="dash-kpi-meta">${kpis.redesCompletos} completos · ${kpis.redesPorPublicar} por publicar</span>
+      </button>
+    </section>
+  `;
+}
+
+function dashRenderQuickBar() {
+  return `
+    <section class="dash-quick-bar" aria-label="Accesos rápidos">
+      <span class="dash-card-subtitle" style="font-weight:700; text-transform:uppercase; letter-spacing:0.04em;">Accesos rápidos</span>
+      <div class="dash-quick-actions">
+        <button type="button" class="btn btn-secondary btn-sm" data-dash-nav="programas">Ir a Programas</button>
+        <button type="button" class="btn btn-secondary btn-sm" data-dash-nav="horarios">Ir a Horarios</button>
+        <button type="button" class="btn btn-secondary btn-sm" data-dash-nav="redes">Ir a Control de Redes</button>
+        <button type="button" class="btn btn-secondary btn-sm" data-dash-nav="talentos">Ir a Talentos</button>
+      </div>
+    </section>
+  `;
+}
+
+function dashRenderAlertsPanel(alerts) {
+  const collisionHtml = alerts.weekCollisions > 0
+    ? `
+      <button type="button" class="dash-list-item dash-list-item-clickable" data-dash-nav="horarios">
+        <div>
+          <span class="dash-item-title">⚠ ${alerts.weekCollisions} choque(s) de horario (Al aire)</span>
+          <span class="dash-item-sub">Emisiones activas superpuestas esta semana · Clic para resolver</span>
+        </div>
+        <span class="dash-alert-badge dash-alert-urgent">Revisar</span>
+      </button>`
+    : '<p class="dash-empty-note">Sin choques de horario en programas Al aire esta semana.</p>';
+
+  const redesPorPublicarHtml = alerts.redesPorPublicar.length
+    ? alerts.redesPorPublicar
+        .map(
+          (r) => `
+          <li>
+            <button type="button" class="dash-list-item dash-list-item-clickable" data-dash-nav="redes">
+              <div>
+                <span class="dash-item-title">${escapeHtml(r.nombre)}</span>
+                <span class="dash-item-sub">Por publicar: ${escapeHtml(r.piezasPendientes.join(', ') || 'Revisar estado')}</span>
+              </div>
+              <span class="badge badge--proceso">Por publicar</span>
+            </button>
+          </li>`
+        )
+        .join('')
+    : '<p class="dash-empty-note">Sin material pendiente por publicar en redes.</p>';
+
+  const pendingProgsHtml = alerts.pendingPrograms.length
+    ? alerts.pendingPrograms
         .map(
           (p) => `
           <li>
@@ -2079,72 +2482,96 @@ function renderTasksPanel(tasks) {
         .join('')
     : '<p class="dash-empty-note">Sin programas en proceso o pendientes.</p>';
 
-  const missingAdsHtml = tasks.missingAds.length
-    ? tasks.missingAds
-        .map(
-          (item) => `
-          <li>
-            <button type="button" class="dash-list-item dash-list-item-clickable" data-dash-program-id="${escapeHtml(item.id)}">
-              <div>
-                <span class="dash-item-title">${escapeHtml(item.nombre)}</span>
-                <span class="dash-item-sub">Falta: ${escapeHtml(item.faltantes.join(', '))}</span>
-              </div>
-              <span class="badge badge--proceso">${item.faltantes.length}/3</span>
-            </button>
-          </li>`
-        )
-        .join('')
-    : '<p class="dash-empty-note">Todas las campañas están listas.</p>';
+  const hygieneItems = [];
+  if (alerts.sinPortadaCount > 0) {
+    hygieneItems.push(`
+      <li>
+        <button type="button" class="dash-list-item dash-list-item-clickable" data-dash-nav="programas">
+          <div>
+            <span class="dash-item-title">${alerts.sinPortadaCount} programa(s) Al aire sin portada</span>
+            <span class="dash-item-sub">Sube una imagen o URL en Programas</span>
+          </div>
+          <span class="dash-alert-badge">Portada</span>
+        </button>
+      </li>`);
+  }
+  if (alerts.sinCategoriaCount > 0) {
+    hygieneItems.push(`
+      <li>
+        <button type="button" class="dash-list-item dash-list-item-clickable" data-dash-nav="programas">
+          <div>
+            <span class="dash-item-title">${alerts.sinCategoriaCount} programa(s) Al aire sin categoría</span>
+            <span class="dash-item-sub">Asigna una categoría válida en Programas</span>
+          </div>
+          <span class="dash-alert-badge">Categoría</span>
+        </button>
+      </li>`);
+  }
+  for (const rot of alerts.rotativosPorVencer) {
+    hygieneItems.push(`
+      <li>
+        <button type="button" class="dash-list-item dash-list-item-clickable" data-dash-program-id="${escapeHtml(rot.ID_Programa)}">
+          <div>
+            <span class="dash-item-title">${escapeHtml(rot.Nombre_Programa)}</span>
+            <span class="dash-item-sub">Rotativo · Vence ${escapeHtml(formatDateShort(rot.Fecha_Limite))}</span>
+          </div>
+          <span class="dash-alert-badge ${rot.daysLeft <= 2 ? 'dash-alert-urgent' : ''}">${escapeHtml(rot.badgeText)}</span>
+        </button>
+      </li>`);
+  }
+  const hygieneHtml = hygieneItems.length
+    ? hygieneItems.join('')
+    : '<p class="dash-empty-note">Catálogo al día y sin rotativos próximos a vencer.</p>';
 
-  const obsHtml = tasks.observations.length
-    ? tasks.observations
-        .map(
-          (o) => `
-          <li class="dash-list-item">
-            <div>
-              <span class="dash-item-title">${escapeHtml(o.Nombre_Programa)}</span>
-              <span class="dash-item-sub">${escapeHtml(o.Observaciones_Motivo)}</span>
-            </div>
-          </li>`
-        )
-        .join('')
-    : '<p class="dash-empty-note">Sin observaciones recientes.</p>';
+  const totalAlertsCount =
+    (alerts.weekCollisions > 0 ? 1 : 0) +
+    alerts.redesPorPublicar.length +
+    alerts.pendingPrograms.length +
+    hygieneItems.length;
 
   return `
     <article class="dash-card">
       <div class="dash-card-header">
-        <h2 class="dash-card-title">Tareas / Pendientes</h2>
-        <span class="dash-card-subtitle">${tasks.pendingPrograms.length + tasks.missingAds.length} ítems</span>
+        <h2 class="dash-card-title">Centro de Alertas y Tareas</h2>
+        <span class="dash-card-subtitle">${totalAlertsCount} ítems</span>
       </div>
 
       <section class="dash-task-section">
         <div class="dash-task-heading">
+          <span>Choques de horario (Al aire)</span>
+          <span>${alerts.weekCollisions}</span>
+        </div>
+        ${collisionHtml}
+      </section>
+
+      <section class="dash-task-section">
+        <div class="dash-task-heading">
+          <span>Material en Control de Redes</span>
+          <span>${alerts.redesPorPublicarTotal} por publicar · ${alerts.redesEnProcesoCount} en proceso</span>
+        </div>
+        <ul class="dash-list">${redesPorPublicarHtml}</ul>
+      </section>
+
+      <section class="dash-task-section">
+        <div class="dash-task-heading">
           <span>Programas por activar</span>
-          <span>${tasks.pendingPrograms.length}</span>
+          <span>${alerts.pendingProgramsTotal}</span>
         </div>
-        <ul class="dash-list">${pendingHtml}</ul>
+        <ul class="dash-list">${pendingProgsHtml}</ul>
       </section>
 
       <section class="dash-task-section">
         <div class="dash-task-heading">
-          <span>Piezas publicitarias faltantes</span>
-          <span>${tasks.missingAds.length}</span>
+          <span>Higiene del catálogo y Rotativos</span>
+          <span>${hygieneItems.length}</span>
         </div>
-        <ul class="dash-list">${missingAdsHtml}</ul>
-      </section>
-
-      <section class="dash-task-section">
-        <div class="dash-task-heading">
-          <span>Observaciones recientes</span>
-          <span>${tasks.observations.length}</span>
-        </div>
-        <ul class="dash-list">${obsHtml}</ul>
+        <ul class="dash-list">${hygieneHtml}</ul>
       </section>
     </article>
   `;
 }
 
-function renderStatsSvgChart(stats) {
+function dashRenderStatsSvgChart(stats) {
   const rows = stats.byCareer.slice(0, 6);
   const maxVal = Math.max(1, ...rows.map((r) => Math.max(r.talentos, r.programas)));
   const width = 520;
@@ -2208,7 +2635,7 @@ function renderStatsSvgChart(stats) {
   `;
 }
 
-function renderDonutSvgChart(donut) {
+function dashRenderDonutSvgChart(donut) {
   const total = donut.items.reduce((acc, item) => acc + item.count, 0);
   const radius = 48;
   const circumference = 2 * Math.PI * radius;
@@ -2245,6 +2672,7 @@ function renderDonutSvgChart(donut) {
         <h2 class="dash-card-title">Distribución</h2>
         <div class="dash-mode-toggle" role="group" aria-label="Modo de gráfica circular">
           <button type="button" class="dash-mode-btn ${donut.mode === 'estatus' ? 'is-active' : ''}" data-dash-donut-mode="estatus">Estatus</button>
+          <button type="button" class="dash-mode-btn ${donut.mode === 'tipo' ? 'is-active' : ''}" data-dash-donut-mode="tipo">Tipo</button>
           <button type="button" class="dash-mode-btn ${donut.mode === 'categoria' ? 'is-active' : ''}" data-dash-donut-mode="categoria">Categoría</button>
         </div>
       </div>
@@ -2260,34 +2688,7 @@ function renderDonutSvgChart(donut) {
   `;
 }
 
-function renderKpiRow(kpis) {
-  return `
-    <section class="dash-kpis-row" aria-label="Indicadores clave">
-      <article class="dash-kpi-card dash-kpi-aire">
-        <span class="dash-kpi-label">Al aire</span>
-        <strong class="dash-kpi-value">${kpis.alAire}</strong>
-        <span class="dash-kpi-meta">Programas activos en parrilla</span>
-      </article>
-      <article class="dash-kpi-card dash-kpi-talentos">
-        <span class="dash-kpi-label">Total Talentos</span>
-        <strong class="dash-kpi-value">${kpis.totalTalentos}</strong>
-        <span class="dash-kpi-meta">Locutores e invitados</span>
-      </article>
-      <article class="dash-kpi-card dash-kpi-emisiones">
-        <span class="dash-kpi-label">Emisiones semanales</span>
-        <strong class="dash-kpi-value">${kpis.emisionesSemanales}</strong>
-        <span class="dash-kpi-meta">Bloques horarios asignados</span>
-      </article>
-      <article class="dash-kpi-card dash-kpi-pendientes">
-        <span class="dash-kpi-label">En proceso / Pendientes</span>
-        <strong class="dash-kpi-value">${kpis.enProcesoPendientes}</strong>
-        <span class="dash-kpi-meta">Requieren seguimiento</span>
-      </article>
-    </section>
-  `;
-}
-
-function renderBreakdownBlock(breakdown) {
+function dashRenderBreakdownBlock(breakdown) {
   const maxTal = Math.max(1, ...breakdown.careers.map((c) => c.talentos));
   const careersHtml = breakdown.careers.length
     ? breakdown.careers
@@ -2312,7 +2713,7 @@ function renderBreakdownBlock(breakdown) {
     ? breakdown.types
         .map(
           (t) =>
-            `<span class="dash-type-chip"><strong>${t.count}</strong> · ${escapeHtml(t.tipo)}</span>`
+            `<span class="dash-type-chip" style="border-left:3px solid ${escapeHtml(t.color)};"><strong>${t.count}</strong> · ${escapeHtml(t.tipo)}</span>`
         )
         .join('')
     : '<p class="dash-empty-note">Sin tipos de programa.</p>';
@@ -2334,86 +2735,70 @@ function renderBreakdownBlock(breakdown) {
   `;
 }
 
-function renderScheduleSummary(scheduleSummary) {
+function dashRenderTodaySchedule(scheduleSummary) {
   const todayHtml = scheduleSummary.todayBlocks.length
     ? scheduleSummary.todayBlocks
-        .map(
-          (b) => `
-          <li>
-            <button type="button" class="dash-list-item dash-list-item-clickable" data-dash-program-id="${escapeHtml(b.ID_Programa)}">
-              <div>
-                <span class="dash-item-title">${escapeHtml(b.programaNombre)}</span>
-                <span class="dash-item-sub">${escapeHtml(b.Hora_Emision)}</span>
-              </div>
-              <span class="badge ${getStatusBadgeClass(b.estatus)}">${escapeHtml(b.estatus)}</span>
-            </button>
-          </li>`
-        )
+        .map((b) => {
+          const stateCls = b.isLiveNow ? 'is-live-now' : b.isNextUp ? 'is-next-up' : '';
+          const stateBadge = b.isLiveNow
+            ? '<span class="badge badge--aire">En emisión</span>'
+            : b.isNextUp
+              ? '<span class="badge badge--proceso">Próximo</span>'
+              : '';
+          return `
+            <li>
+              <button type="button" class="dash-list-item dash-list-item-clickable ${stateCls}" data-dash-program-id="${escapeHtml(b.ID_Programa)}">
+                <div>
+                  <span class="dash-item-title">${escapeHtml(b.Hora_Emision)} · ${escapeHtml(b.programaNombre)}</span>
+                  <span class="dash-item-sub">${escapeHtml(b.locutorText)}</span>
+                </div>
+                <div style="display:flex; align-items:center; gap:var(--space-1); flex-wrap:wrap; justify-content:flex-end;">
+                  ${stateBadge}
+                  ${
+                    b.tipo
+                      ? `<span class="badge" style="color:${escapeHtml(b.color)}; border:1px solid ${escapeHtml(b.color)}; background:transparent;">${escapeHtml(b.tipo)}</span>`
+                      : ''
+                  }
+                </div>
+              </button>
+            </li>`;
+        })
         .join('')
-    : `<p class="dash-empty-note">No hay emisiones pautadas para ${escapeHtml(scheduleSummary.todayName)}.</p>`;
-
-  const alertsHtml = scheduleSummary.specialAlerts.length
-    ? scheduleSummary.specialAlerts
-        .map(
-          (a) => `
-          <li>
-            <button type="button" class="dash-list-item dash-list-item-clickable" data-dash-program-id="${escapeHtml(a.ID_Programa)}">
-              <div>
-                <span class="dash-item-title">${escapeHtml(a.Nombre_Programa)}</span>
-                <span class="dash-item-sub">Límite: ${escapeHtml(formatDateShort(a.Fecha_Limite))}</span>
-              </div>
-              <span class="dash-alert-badge ${a.daysLeft <= 3 ? 'dash-alert-urgent' : ''}">
-                ${escapeHtml(a.badgeText)}
-              </span>
-            </button>
-          </li>`
-        )
-        .join('')
-    : '<p class="dash-empty-note">Sin alertas próximas en Programación Especial.</p>';
+    : `<p class="dash-empty-note">No hay emisiones Al aire pautadas para ${escapeHtml(scheduleSummary.todayName)}.</p>`;
 
   return `
     <article class="dash-card">
       <div class="dash-card-header">
-        <h2 class="dash-card-title">Horario Resumen</h2>
-        <span class="dash-card-subtitle">Hoy: ${escapeHtml(scheduleSummary.todayName)}</span>
+        <div>
+          <h2 class="dash-card-title">Parrilla de Hoy (${escapeHtml(scheduleSummary.todayName)})</h2>
+          <span class="dash-card-subtitle">${scheduleSummary.todayBlocks.length} emisión(es) activas</span>
+        </div>
+        <button type="button" class="btn btn-secondary btn-sm" data-dash-nav="horarios">Ver calendario</button>
       </div>
 
-      <section class="dash-task-section">
-        <div class="dash-task-heading">
-          <span>Emisiones de hoy</span>
-          <span>${scheduleSummary.todayBlocks.length}</span>
-        </div>
-        <ul class="dash-list">${todayHtml}</ul>
-      </section>
-
-      <section class="dash-task-section">
-        <div class="dash-task-heading">
-          <span>Alertas Programación Especial</span>
-          <span>${scheduleSummary.specialAlerts.length}</span>
-        </div>
-        <ul class="dash-list">${alertsHtml}</ul>
-      </section>
+      <ul class="dash-list">${todayHtml}</ul>
     </article>
   `;
 }
 function renderDashboardView(vm) {
   return `
-    <section class="dashboard-layout">
+    <div class="dashboard-layout">
       <aside class="dashboard-left-col">
-        ${renderTasksPanel(vm.tasks)}
+        ${dashRenderAlertsPanel(vm.alerts)}
       </aside>
-      <div class="dashboard-main-col">
+      <section class="dashboard-main-col">
+        ${dashRenderKpiRow(vm.kpis)}
+        ${dashRenderQuickBar()}
         <div class="dash-charts-row">
-          ${renderStatsSvgChart(vm.stats)}
-          ${renderDonutSvgChart(vm.donut)}
+          ${dashRenderStatsSvgChart(vm.stats)}
+          ${dashRenderDonutSvgChart(vm.donut)}
         </div>
-        ${renderKpiRow(vm.kpis)}
         <div class="dash-bottom-row">
-          ${renderBreakdownBlock(vm.breakdown)}
-          ${renderScheduleSummary(vm.scheduleSummary)}
+          ${dashRenderTodaySchedule(vm.scheduleSummary)}
+          ${dashRenderBreakdownBlock(vm.breakdown)}
         </div>
-      </div>
-    </section>
+      </section>
+    </div>
   `;
 }
 
@@ -2424,18 +2809,18 @@ function renderDashboardView(vm) {
 
 
 
-const dashboardUiState = {
+const DASH_UI_STATE = {
   donutMode: 'estatus',
 };
 
-const ESTATUS_COLORS = {
+const DASH_ESTATUS_COLORS = {
   'Al aire': 'var(--color-status-aire)',
   'En proceso': 'var(--color-status-proceso)',
   Pendientes: 'var(--color-status-pendiente)',
   'Salió del aire': 'var(--color-status-fuera)',
 };
 
-const CATEGORY_COLORS = [
+const DASH_CATEGORY_COLORS = [
   'var(--color-brand-primary)',
   'var(--color-brand-accent)',
   'var(--color-info)',
@@ -2444,30 +2829,247 @@ const CATEGORY_COLORS = [
   'var(--color-status-fuera)',
 ];
 
-function buildTasksViewModel(programas) {
-  const pendingPrograms = programas
-    .filter((p) => p.Estatus === 'En proceso' || p.Estatus === 'Pendientes')
-    .slice(0, 6);
-
-  const missingAds = programas
-    .map((p) => {
-      const faltantes = [];
-      if (p.Pub_Historia !== 'Publicado') faltantes.push('Historia');
-      if (p.Pub_Feed !== 'Publicado') faltantes.push('Feed');
-      if (p.Pub_Video_Promo !== 'Publicado') faltantes.push('Video');
-      return { id: p.ID_Programa, nombre: p.Nombre_Programa, faltantes };
-    })
-    .filter((item) => item.faltantes.length > 0 && item.faltantes.length <= 3)
-    .slice(0, 6);
-
-  const observations = programas
-    .filter((p) => (p.Observaciones_Motivo || '').trim() !== '')
-    .slice(0, 5);
-
-  return { pendingPrograms, missingAds, observations };
+function dashIsOnAir(prog) {
+  return normalizeTextKey(prog?.Estatus) === 'al aire';
 }
 
-function buildCareerStats(programas, talentos) {
+function dashToIsoDate(date) {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function dashGetMondayOfWeek(date) {
+  const copy = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+  const jsDay = copy.getDay();
+  const diff = jsDay === 0 ? -6 : 1 - jsDay;
+  copy.setDate(copy.getDate() + diff);
+  return copy;
+}
+
+function dashParseFechasEspecificas(raw) {
+  const unique = new Set();
+  for (const part of String(raw || '').split(',')) {
+    const clean = part.trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(clean)) unique.add(clean);
+  }
+  return Array.from(unique);
+}
+
+function dashNormalizePieceStatus(raw, isFoto = false) {
+  const norm = normalizeTextKey(raw);
+  if (!norm || norm === 'sin empezar') return 'Sin empezar';
+  if (norm === 'listo') return 'Listo';
+  if (isFoto) return 'Sin empezar';
+  if (norm === 'publicar' || norm === 'por publicar') return 'Por publicar';
+  if (norm === 'publicado') return 'Publicado';
+  return 'Sin empezar';
+}
+
+function dashComputeRedesEstadoGeneral(pieces) {
+  const foto = dashNormalizePieceStatus(pieces.Foto, true);
+  const historia = dashNormalizePieceStatus(pieces.Historia_Horario);
+  const post = dashNormalizePieceStatus(pieces.Post);
+  const video = dashNormalizePieceStatus(pieces.Video_Promocional);
+
+  if (
+    foto === 'Sin empezar' &&
+    historia === 'Sin empezar' &&
+    post === 'Sin empezar' &&
+    video === 'Sin empezar'
+  ) {
+    return 'Sin empezar';
+  }
+  if (
+    foto === 'Listo' &&
+    historia === 'Publicado' &&
+    post === 'Publicado' &&
+    video === 'Publicado'
+  ) {
+    return 'Completo';
+  }
+  if (
+    historia === 'Por publicar' ||
+    post === 'Por publicar' ||
+    video === 'Por publicar'
+  ) {
+    return 'Por publicar';
+  }
+  return 'En proceso';
+}
+
+function dashGetValidCategoriaName(prog, categoriasPrograma = []) {
+  const raw = normalizeTextKey(prog?.Categoria);
+  if (!raw) return '';
+  const match = (categoriasPrograma || []).find(
+    (c) => normalizeTextKey(c?.Nombre_Categoria) === raw
+  );
+  return match ? String(match.Nombre_Categoria || '').trim() : '';
+}
+
+function dashComputeRedesSummary(programas, controlRedes) {
+  const byProg = new Map();
+  for (const row of controlRedes || []) {
+    const idProg = String(row?.ID_Programa || '').trim();
+    if (idProg && !byProg.has(idProg)) byProg.set(idProg, row);
+  }
+
+  let completos = 0;
+  let enProcesoCount = 0;
+  const porPublicarAll = [];
+
+  for (const prog of programas) {
+    const row = byProg.get(prog.ID_Programa) || null;
+    const Foto = dashNormalizePieceStatus(row?.Foto, true);
+    const Historia_Horario = dashNormalizePieceStatus(row?.Historia_Horario);
+    const Post = dashNormalizePieceStatus(row?.Post);
+    const Video_Promocional = dashNormalizePieceStatus(row?.Video_Promocional);
+    const estado = dashComputeRedesEstadoGeneral({
+      Foto,
+      Historia_Horario,
+      Post,
+      Video_Promocional,
+    });
+
+    if (estado === 'Completo') {
+      completos += 1;
+    } else if (estado === 'Por publicar') {
+      const piezasPendientes = [];
+      if (Historia_Horario === 'Por publicar') piezasPendientes.push('Historia');
+      if (Post === 'Por publicar') piezasPendientes.push('Post');
+      if (Video_Promocional === 'Por publicar') piezasPendientes.push('Video');
+      porPublicarAll.push({
+        id: prog.ID_Programa,
+        nombre: prog.Nombre_Programa || prog.ID_Programa,
+        piezasPendientes,
+      });
+    } else if (estado === 'En proceso') {
+      enProcesoCount += 1;
+    }
+  }
+
+  return {
+    completos,
+    enProcesoCount,
+    porPublicarTotal: porPublicarAll.length,
+    porPublicarList: porPublicarAll.slice(0, 5),
+  };
+}
+
+function dashProjectProgramHorariosForDate(prog, dateIso, dayName, tiposPrograma) {
+  const horarios = prog.horarios || [];
+  if (horarios.length === 0) return [];
+  const dayKey = normalizeTextKey(dayName);
+  const meta = getProgramVisualMeta(prog, tiposPrograma);
+  const isRotativo = normalizeTextKey(meta.tipo).includes('rotativo');
+
+  if (!isRotativo) {
+    return horarios.filter((h) => normalizeTextKey(h.Dia_Semana) === dayKey);
+  }
+
+  const fechasEspecificas = dashParseFechasEspecificas(prog.Fechas_Especificas);
+  if (fechasEspecificas.length > 0) {
+    if (!fechasEspecificas.includes(dateIso)) return [];
+    const byDay = horarios.filter((h) => normalizeTextKey(h.Dia_Semana) === dayKey);
+    if (byDay.length > 0) return byDay;
+    const seen = new Set();
+    return horarios.filter((h) => {
+      const norm = normalizeTime12h(h.Hora_Emision);
+      if (!norm || seen.has(norm)) return false;
+      seen.add(norm);
+      return true;
+    });
+  }
+
+  const fInicio = String(prog.Fecha_Inicio || '').trim();
+  const fLimite = String(prog.Fecha_Limite || '').trim();
+  if (fInicio || fLimite) {
+    if (fInicio && dateIso < fInicio) return [];
+    if (fLimite && dateIso > fLimite) return [];
+    return horarios.filter((h) => normalizeTextKey(h.Dia_Semana) === dayKey);
+  }
+
+  return horarios.filter((h) => normalizeTextKey(h.Dia_Semana) === dayKey);
+}
+
+function dashCountWeekOnAirCollisions(onAirProgramas, tiposPrograma) {
+  const monday = dashGetMondayOfWeek(new Date());
+  let collisions = 0;
+
+  for (let i = 0; i < 7; i += 1) {
+    const d = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + i);
+    const dateIso = dashToIsoDate(d);
+    const dayName = DIAS_SEMANA[i];
+    const dayTimes = [];
+
+    for (const prog of onAirProgramas) {
+      const slots = dashProjectProgramHorariosForDate(prog, dateIso, dayName, tiposPrograma);
+      for (const h of slots) {
+        const mins = timeToMinutes(h.Hora_Emision);
+        if (mins !== null) dayTimes.push(mins);
+      }
+    }
+
+    const collidedIdx = new Set();
+    for (let a = 0; a < dayTimes.length; a += 1) {
+      for (let b = a + 1; b < dayTimes.length; b += 1) {
+        if (Math.abs(dayTimes[a] - dayTimes[b]) < 30) {
+          collidedIdx.add(a);
+          collidedIdx.add(b);
+        }
+      }
+    }
+    collisions += collidedIdx.size;
+  }
+
+  return collisions;
+}
+
+function dashBuildTodaySchedule(onAirProgramas, tiposPrograma) {
+  const now = new Date();
+  const todayIso = dashToIsoDate(now);
+  const todayName = getTodayDayName();
+  const nowMinutes = now.getHours() * 60 + now.getMinutes();
+
+  const blocks = [];
+  for (const prog of onAirProgramas) {
+    const meta = getProgramVisualMeta(prog, tiposPrograma);
+    const locutorText =
+      (prog.locutores || []).map((l) => l.Nombre_Completo).filter(Boolean).join(', ') ||
+      'Sin locutor asignado';
+    const slots = dashProjectProgramHorariosForDate(prog, todayIso, todayName, tiposPrograma);
+
+    for (const h of slots) {
+      const normHora = normalizeTime12h(h.Hora_Emision);
+      const startMin = timeToMinutes(normHora);
+      if (startMin === null) continue;
+      const isLiveNow = nowMinutes >= startMin && nowMinutes < startMin + 60;
+      blocks.push({
+        ID_Programa: prog.ID_Programa,
+        programaNombre: prog.Nombre_Programa || prog.ID_Programa,
+        Hora_Emision: normHora,
+        startMin,
+        locutorText,
+        tipo: meta.tipo,
+        color: meta.color,
+        isLiveNow,
+        isNextUp: false,
+      });
+    }
+  }
+
+  blocks.sort((a, b) => a.startMin - b.startMin || a.programaNombre.localeCompare(b.programaNombre));
+
+  const nextIdx = blocks.findIndex((b) => !b.isLiveNow && b.startMin > nowMinutes);
+  if (nextIdx >= 0) {
+    blocks[nextIdx].isNextUp = true;
+  }
+
+  return { todayName, todayBlocks: blocks };
+}
+
+function dashBuildCareerStats(programas, talentos) {
   const careerMap = new Map();
   const ensure = (carrera) => {
     if (!careerMap.has(carrera)) {
@@ -2501,112 +3103,213 @@ function buildCareerStats(programas, talentos) {
     .sort((a, b) => b.talentos - a.talentos || b.programas - a.programas);
 }
 
-function buildDonutViewModel(programas, mode) {
+function dashBuildDonutViewModel(programas, mode, tiposPrograma, categoriasPrograma) {
   if (mode === 'categoria') {
     const catCounts = new Map();
+    for (const c of categoriasPrograma || []) {
+      const nombre = String(c?.Nombre_Categoria || '').trim();
+      if (nombre) catCounts.set(nombre, 0);
+    }
+
     programas.forEach((p) => {
-      const cat = (p.Categoria || '').trim() || 'Sin categoría';
-      catCounts.set(cat, (catCounts.get(cat) || 0) + 1);
+      const valid = dashGetValidCategoriaName(p, categoriasPrograma) || 'Sin categoría';
+      catCounts.set(valid, (catCounts.get(valid) || 0) + 1);
     });
+
     const items = Array.from(catCounts.entries())
+      .filter(([, count]) => count > 0)
       .sort((a, b) => b[1] - a[1])
       .map(([label, count], idx) => ({
         label,
         count,
-        color: CATEGORY_COLORS[idx % CATEGORY_COLORS.length],
+        color:
+          label === 'Sin categoría'
+            ? '#94A3B8'
+            : DASH_CATEGORY_COLORS[idx % DASH_CATEGORY_COLORS.length],
       }));
+    return { mode, items };
+  }
+
+  if (mode === 'tipo') {
+    const typeCounts = new Map();
+    programas.forEach((p) => {
+      const meta = getProgramVisualMeta(p, tiposPrograma);
+      const label = meta.tipo || 'Sin definir';
+      const prev = typeCounts.get(label) || { label, count: 0, color: meta.color };
+      prev.count += 1;
+      typeCounts.set(label, prev);
+    });
+    const items = Array.from(typeCounts.values()).sort((a, b) => b.count - a.count);
     return { mode, items };
   }
 
   const items = ESTATUS_PROGRAMA.map((label) => ({
     label,
     count: programas.filter((p) => p.Estatus === label).length,
-    color: ESTATUS_COLORS[label] || 'var(--color-brand-primary)',
+    color: DASH_ESTATUS_COLORS[label] || 'var(--color-brand-primary)',
   }));
   return { mode: 'estatus', items };
 }
 
-function buildTypeBreakdown(programas) {
+function dashBuildTypeBreakdown(programas, tiposPrograma) {
   const counts = new Map();
   programas.forEach((p) => {
-    const tipo = (p.Tipo_Programa || '').trim() || 'Sin definir';
-    counts.set(tipo, (counts.get(tipo) || 0) + 1);
+    const meta = getProgramVisualMeta(p, tiposPrograma);
+    const tipo = meta.tipo || 'Sin definir';
+    const prev = counts.get(tipo) || { tipo, count: 0, color: meta.color };
+    prev.count += 1;
+    counts.set(tipo, prev);
   });
-  return Array.from(counts.entries())
-    .map(([tipo, count]) => ({ tipo, count }))
-    .sort((a, b) => b.count - a.count);
+  return Array.from(counts.values()).sort((a, b) => b.count - a.count);
 }
 
-function buildScheduleSummaryViewModel(programas, horarios) {
-  const todayName = getTodayDayName();
-  const todayBlocks = horarios
-    .filter((h) => h.Dia_Semana === todayName)
-    .sort((a, b) => timeToMinutes(a.Hora_Emision) - timeToMinutes(b.Hora_Emision))
-    .map((h) => ({
-      ID_Programa: h.ID_Programa,
-      programaNombre: h.programa?.Nombre_Programa || h.ID_Programa,
-      estatus: h.programa?.Estatus || '—',
-      Hora_Emision: h.Hora_Emision,
-    }));
+function dashBuildAlertsViewModel(
+  programas,
+  onAirProgramas,
+  redesSummary,
+  weekCollisions,
+  tiposPrograma,
+  categoriasPrograma
+) {
+  const pendingAll = programas.filter(
+    (p) => p.Estatus === 'En proceso' || p.Estatus === 'Pendientes'
+  );
+
+  const sinPortadaCount = onAirProgramas.filter(
+    (p) =>
+      !String(p.Imagen_Portada || '').trim() &&
+      !String(p.Imagen_Portada_Url || '').trim() &&
+      !String(p.Imagen_Portada_FileId || '').trim()
+  ).length;
+
+  const sinCategoriaCount = onAirProgramas.filter(
+    (p) => !dashGetValidCategoriaName(p, categoriasPrograma)
+  ).length;
 
   const nowMs = new Date().setHours(0, 0, 0, 0);
   const msPerDay = 86400000;
-  const specialAlerts = programas
-    .filter((p) => p.Tipo_Programa === 'Programación Especial' && p.Fecha_Limite)
+  const rotativosPorVencer = programas
+    .filter((p) => {
+      const meta = getProgramVisualMeta(p, tiposPrograma);
+      return normalizeTextKey(meta.tipo).includes('rotativo') && String(p.Fecha_Limite || '').trim();
+    })
     .map((p) => {
       const limitMs = new Date(`${String(p.Fecha_Limite).slice(0, 10)}T00:00:00`).getTime();
       const daysLeft = Math.ceil((limitMs - nowMs) / msPerDay);
       let badgeText = `En ${daysLeft} d`;
-      if (daysLeft < 0) badgeText = 'Vencida';
+      if (daysLeft < 0) badgeText = 'Vencido';
       else if (daysLeft === 0) badgeText = 'Hoy';
-      return { ...p, daysLeft, badgeText };
+      return {
+        ID_Programa: p.ID_Programa,
+        Nombre_Programa: p.Nombre_Programa,
+        Fecha_Limite: p.Fecha_Limite,
+        daysLeft,
+        badgeText,
+      };
     })
-    .filter((p) => !Number.isNaN(p.daysLeft) && p.daysLeft <= 14)
+    .filter((p) => !Number.isNaN(p.daysLeft) && p.daysLeft <= 7)
     .sort((a, b) => a.daysLeft - b.daysLeft)
     .slice(0, 5);
 
-  return { todayName, todayBlocks, specialAlerts };
+  return {
+    weekCollisions,
+    redesPorPublicar: redesSummary.porPublicarList,
+    redesPorPublicarTotal: redesSummary.porPublicarTotal,
+    redesEnProcesoCount: redesSummary.enProcesoCount,
+    pendingPrograms: pendingAll.slice(0, 5),
+    pendingProgramsTotal: pendingAll.length,
+    sinPortadaCount,
+    sinCategoriaCount,
+    rotativosPorVencer,
+  };
 }
 
-function buildDashboardViewModel(state) {
+function dashBuildTalentosBreakdown(talentos) {
+  let est = 0;
+  let prof = 0;
+  let inv = 0;
+  for (const t of talentos) {
+    const tipo = normalizeTextKey(t?.Tipo_Talento);
+    if (tipo === 'estudiante') est += 1;
+    else if (tipo === 'profesor') prof += 1;
+    else if (tipo === 'invitado') inv += 1;
+  }
+  return `${est} Est. · ${prof} Prof. · ${inv} Inv.`;
+}
+
+function dashBuildViewModel(state) {
+  const data = state?.data || {};
   const programas = selectProgramasEnriquecidos(state);
   const talentos = selectTalentosEnriquecidos(state);
-  const horarios = selectHorariosConChoques(state);
-  const byCareer = buildCareerStats(programas, talentos);
+  const tiposPrograma = data.CONFIG_TIPOS_PROGRAMA || data.tiposPrograma || [];
+  const categoriasPrograma =
+    data.configCategoriasPrograma || data.CONFIG_CATEGORIAS_PROGRAMA || [];
+  const controlRedes = data.controlRedes || data.CONTROL_REDES || [];
+
+  const onAirProgramas = programas.filter(dashIsOnAir);
+  const emisionesSemanales = onAirProgramas.reduce(
+    (sum, p) => sum + (p.horarios || []).length,
+    0
+  );
+  const weekCollisions = dashCountWeekOnAirCollisions(onAirProgramas, tiposPrograma);
+  const redesSummary = dashComputeRedesSummary(programas, controlRedes);
+  const byCareer = dashBuildCareerStats(programas, talentos);
+  const typeBreakdown = dashBuildTypeBreakdown(programas, tiposPrograma);
+  const tipoSummary = typeBreakdown
+    .slice(0, 2)
+    .map((t) => `${t.count} ${t.tipo}`)
+    .join(' · ');
 
   return {
-    tasks: buildTasksViewModel(programas),
+    alerts: dashBuildAlertsViewModel(
+      programas,
+      onAirProgramas,
+      redesSummary,
+      weekCollisions,
+      tiposPrograma,
+      categoriasPrograma
+    ),
     stats: {
       totalProgramas: programas.length,
       totalTalentos: talentos.length,
       byCareer,
     },
-    donut: buildDonutViewModel(programas, dashboardUiState.donutMode),
+    donut: dashBuildDonutViewModel(
+      programas,
+      DASH_UI_STATE.donutMode,
+      tiposPrograma,
+      categoriasPrograma
+    ),
     kpis: {
-      alAire: programas.filter((p) => p.Estatus === 'Al aire').length,
+      alAire: onAirProgramas.length,
+      totalProgramas: programas.length,
       totalTalentos: talentos.length,
-      emisionesSemanales: horarios.length,
+      talentosBreakdown: dashBuildTalentosBreakdown(talentos),
+      emisionesSemanales,
       enProcesoPendientes: programas.filter(
         (p) => p.Estatus === 'En proceso' || p.Estatus === 'Pendientes'
       ).length,
+      tipoSummary,
+      redesCompletos: redesSummary.completos,
+      redesPorPublicar: redesSummary.porPublicarTotal,
     },
     breakdown: {
       careers: byCareer,
-      types: buildTypeBreakdown(programas),
+      types: typeBreakdown,
     },
-    scheduleSummary: buildScheduleSummaryViewModel(programas, horarios),
+    scheduleSummary: dashBuildTodaySchedule(onAirProgramas, tiposPrograma),
   };
 }
 function mountDashboardScreen(container) {
   const render = () => {
-    const vm = buildDashboardViewModel(getState());
+    const vm = dashBuildViewModel(getState());
     container.innerHTML = renderDashboardView(vm);
   };
 
   const handleClick = (event) => {
     const modeBtn = event.target.closest('[data-dash-donut-mode]');
     if (modeBtn) {
-      dashboardUiState.donutMode = modeBtn.dataset.dashDonutMode || 'estatus';
+      DASH_UI_STATE.donutMode = modeBtn.dataset.dashDonutMode || 'estatus';
       render();
       return;
     }
@@ -2614,6 +3317,12 @@ function mountDashboardScreen(container) {
     const pdfBtn = event.target.closest('[data-dash-action="generate-pdf"]');
     if (pdfBtn) {
       generateWeeklyPdfReport();
+      return;
+    }
+
+    const navBtn = event.target.closest('[data-dash-nav]');
+    if (navBtn) {
+      navigate(navBtn.dataset.dashNav, { focusContainer: true });
       return;
     }
 
@@ -6242,6 +6951,964 @@ function mountRedesScreen(container) {
 }
 
 
+/* --- src/screens/reportes/reportes.view.js --- */
+
+function repIsBecarioActivo(b) {
+  const raw = b?.Activo;
+  if (raw === true || raw === 1) return true;
+  if (raw === false || raw === 0) return false;
+  const norm = normalizeTextKey(raw === undefined || raw === '' ? 'true' : raw);
+  return norm === 'true' || norm === 'si' || norm === '1';
+}
+
+function repFormatBecarioOptionLabel(b) {
+  const nombre = String(b?.Nombre_Completo || b?.ID_Becario || '').trim();
+  const area = String(b?.Area || '').trim();
+  const rol = String(b?.Rol || '').trim();
+  if (area && rol) return `${nombre} — ${area} (${rol})`;
+  if (area) return `${nombre} — ${area}`;
+  if (rol) return `${nombre} (${rol})`;
+  return nombre;
+}
+
+function repRenderFormFields(fields, draft) {
+  return fields
+    .map((field) => {
+      const value = draft[field.id] || '';
+      return `
+        <div class="form-field">
+          <label class="form-label" for="rep-field-${escapeHtml(field.id)}">${escapeHtml(field.label)}</label>
+          <textarea
+            id="rep-field-${escapeHtml(field.id)}"
+            class="textarea"
+            rows="${field.rows || 4}"
+            data-rep-field="${escapeHtml(field.id)}"
+            placeholder="${escapeHtml(field.placeholder || '')}"
+          >${escapeHtml(value)}</textarea>
+        </div>
+      `;
+    })
+    .join('');
+}
+
+function repRenderBecariosBlock(becarios, actividades) {
+  const activeBecarios = (becarios || []).filter(repIsBecarioActivo);
+
+  const emptyCatalogNotice =
+    (becarios || []).length === 0
+      ? '<p class="form-hint">Aún no hay becarios o pasantes registrados. Pulsa <strong>+ Nuevo becario</strong> para agregar el primero.</p>'
+      : '';
+
+  const rowsHtml = (actividades || []).length
+    ? actividades
+        .map((act, idx) => {
+          const selectedId = String(act?.becarioId || '').trim();
+          const optionsList = [...activeBecarios];
+          if (selectedId && !optionsList.some((b) => b.ID_Becario === selectedId)) {
+            const inactiveMatch = (becarios || []).find((b) => b.ID_Becario === selectedId);
+            if (inactiveMatch) optionsList.push(inactiveMatch);
+          }
+
+          const optionsHtml = optionsList
+            .map(
+              (b) =>
+                `<option value="${escapeHtml(b.ID_Becario)}" ${b.ID_Becario === selectedId ? 'selected' : ''}>${escapeHtml(repFormatBecarioOptionLabel(b))}</option>`
+            )
+            .join('');
+
+          return `
+            <div class="rep-bec-row">
+              <div class="rep-bec-row-top">
+                <select class="select" data-rep-bec-select="${idx}" aria-label="Seleccionar becario o pasante">
+                  <option value="">Selecciona un becario / pasante...</option>
+                  ${optionsHtml}
+                </select>
+                <button type="button" class="btn btn-ghost btn-sm" data-rep-bec-rm="${idx}" title="Quitar actividad" aria-label="Quitar actividad">×</button>
+              </div>
+              <textarea
+                class="textarea"
+                rows="2"
+                data-rep-bec-tarea="${idx}"
+                placeholder="Describe la tarea o actividad realizada esta semana..."
+              >${escapeHtml(act?.tarea || '')}</textarea>
+            </div>
+          `;
+        })
+        .join('')
+    : '<p class="form-hint">Sin actividades semanales agregadas. Pulsa <strong>+ Agregar actividad</strong> si deseas incluir este bloque.</p>';
+
+  return `
+    <div class="form-field">
+      <div class="rep-bec-header">
+        <span class="form-label" style="margin:0;">Tareas y trabajos de los becarios / pasantes</span>
+        <div class="rep-bec-actions">
+          <button type="button" class="btn btn-secondary btn-sm" id="rep-btn-add-bec-act">+ Agregar actividad</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="rep-btn-new-becario">+ Nuevo becario</button>
+        </div>
+      </div>
+      ${emptyCatalogNotice}
+      <div class="rep-bec-list" id="rep-bec-list">
+        ${rowsHtml}
+      </div>
+    </div>
+  `;
+}
+function renderReportesView(container, model) {
+  const { fields, draft, becarios, kpis } = model;
+
+  container.innerHTML = `
+    <div class="rep-shell">
+      <div class="rep-header">
+        <div>
+          <h2 style="font-size:var(--text-xl); font-weight:800; color:var(--color-text-primary);">Reportes Semanales</h2>
+          <p class="form-hint">Redacta el resumen de gestión y exporta las estadísticas en vivo sin tablas innecesarias.</p>
+        </div>
+        <div class="rep-header-actions">
+          <button type="button" class="btn btn-primary" id="rep-btn-pdf">Descargar PDF</button>
+          <button type="button" class="btn btn-secondary" id="rep-btn-doc">Descargar Documento Editable (.doc)</button>
+        </div>
+      </div>
+
+      <div class="rep-layout">
+        <section class="card rep-form-card">
+          <div class="card-header">
+            <h3 class="card-title">Formulario Semanal</h3>
+            <button type="button" class="btn btn-ghost btn-sm" id="rep-btn-clear-draft">Limpiar borrador</button>
+          </div>
+
+          <div class="form-field">
+            <span class="form-label">Periodo / Semana del informe</span>
+            <div class="rep-dates-row">
+              <div>
+                <label class="form-hint" for="rep-fecha-inicio">Desde</label>
+                <input id="rep-fecha-inicio" type="date" class="input" value="${escapeHtml(draft.fechaInicio || '')}" />
+              </div>
+              <div>
+                <label class="form-hint" for="rep-fecha-fin">Hasta</label>
+                <input id="rep-fecha-fin" type="date" class="input" value="${escapeHtml(draft.fechaFin || '')}" />
+              </div>
+            </div>
+          </div>
+
+          ${repRenderFormFields(fields, draft)}
+          ${repRenderBecariosBlock(becarios, draft.becariosActividades)}
+
+          <p class="form-hint">El borrador se guarda automáticamente en este navegador. Los campos vacíos se omiten al exportar.</p>
+        </section>
+
+        <section class="rep-preview-col" aria-label="Vista previa de estadísticas en vivo">
+          <div class="rep-kpis">
+            <article class="rep-kpi-card">
+              <span class="rep-kpi-label">Programas Al Aire</span>
+              <strong class="rep-kpi-value">${kpis.alAire}</strong>
+            </article>
+            <article class="rep-kpi-card">
+              <span class="rep-kpi-label">Total Talentos</span>
+              <strong class="rep-kpi-value">${kpis.totalTalentos}</strong>
+            </article>
+            <article class="rep-kpi-card">
+              <span class="rep-kpi-label">Emisiones Semanales</span>
+              <strong class="rep-kpi-value">${kpis.emisionesSemanales}</strong>
+            </article>
+          </div>
+
+          <div>
+            <h3 class="rep-charts-section-title">Bloque Programas (solo Al aire)</h3>
+            <div class="rep-charts-grid">
+              <article class="rep-chart-card">
+                <h4 class="rep-chart-title">Programas Al Aire por Tipo</h4>
+                <div class="rep-canvas-wrap">
+                  <canvas id="rep-canvas-prog-tipo" class="rep-canvas"></canvas>
+                </div>
+              </article>
+              <article class="rep-chart-card">
+                <h4 class="rep-chart-title">Programas Al Aire por Categoría</h4>
+                <div class="rep-canvas-wrap">
+                  <canvas id="rep-canvas-prog-cat" class="rep-canvas"></canvas>
+                </div>
+              </article>
+            </div>
+          </div>
+
+          <div>
+            <h3 class="rep-charts-section-title">Bloque Talentos</h3>
+            <div class="rep-charts-grid">
+              <article class="rep-chart-card">
+                <h4 class="rep-chart-title">Talentos por Tipo</h4>
+                <div class="rep-canvas-wrap">
+                  <canvas id="rep-canvas-tal-tipo" class="rep-canvas"></canvas>
+                </div>
+              </article>
+              <article class="rep-chart-card">
+                <h4 class="rep-chart-title">Talentos por Decanato</h4>
+                <div class="rep-canvas-wrap">
+                  <canvas id="rep-canvas-tal-decanato" class="rep-canvas"></canvas>
+                </div>
+              </article>
+              <article class="rep-chart-card is-wide">
+                <h4 class="rep-chart-title">Talentos por Carrera</h4>
+                <div class="rep-canvas-wrap">
+                  <canvas id="rep-canvas-tal-carrera" class="rep-canvas"></canvas>
+                </div>
+              </article>
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+  `;
+}
+
+
+/* --- src/screens/reportes/reportes.logic.js --- */
+
+
+
+
+
+
+
+const REP_DRAFT_STORAGE_KEY = 'unimar_radio_report_draft_v1';
+
+const REP_BECARIO_ROLES = ['Becario', 'Pasante', 'Colaborador', 'Servicio Comunitario'];
+
+const REP_FORM_FIELDS = [
+  {
+    id: 'avances',
+    label: 'Avances significativos de la semana',
+    type: 'textarea',
+    rows: 4,
+    placeholder: 'Resume los principales logros, estrenos, alianzas o hitos de la semana...',
+  },
+];
+
+const REP_PALETTE = [
+  '#1D4E89',
+  '#F39200',
+  '#0EA5E9',
+  '#16A34A',
+  '#8B5CF6',
+  '#EC4899',
+  '#14B8A6',
+  '#E11D48',
+  '#64748B',
+];
+
+function repToIsoDate(date) {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function repGetDefaultWeekDates() {
+  const now = new Date();
+  const jsDay = now.getDay();
+  const diffToMonday = jsDay === 0 ? -6 : 1 - jsDay;
+  const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() + diffToMonday);
+  const sunday = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + 6);
+  return {
+    fechaInicio: repToIsoDate(monday),
+    fechaFin: repToIsoDate(sunday),
+  };
+}
+
+function repCreateEmptyDraft() {
+  const defaults = repGetDefaultWeekDates();
+  const draft = {
+    fechaInicio: defaults.fechaInicio,
+    fechaFin: defaults.fechaFin,
+    becariosActividades: [],
+  };
+  for (const f of REP_FORM_FIELDS) {
+    draft[f.id] = '';
+  }
+  return draft;
+}
+
+function repLoadDraft() {
+  const base = repCreateEmptyDraft();
+  try {
+    const raw = localStorage.getItem(REP_DRAFT_STORAGE_KEY);
+    if (!raw) return base;
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object') return base;
+    const actividades = Array.isArray(parsed.becariosActividades)
+      ? parsed.becariosActividades.map((item) => ({
+          becarioId: String(item?.becarioId || ''),
+          tarea: String(item?.tarea || ''),
+        }))
+      : [];
+    return {
+      ...base,
+      ...parsed,
+      fechaInicio: parsed.fechaInicio || base.fechaInicio,
+      fechaFin: parsed.fechaFin || base.fechaFin,
+      becariosActividades: actividades,
+    };
+  } catch {
+    return base;
+  }
+}
+
+function repSaveDraft(draft) {
+  try {
+    localStorage.setItem(REP_DRAFT_STORAGE_KEY, JSON.stringify(draft));
+  } catch {
+    // Ignorar errores de almacenamiento privado
+  }
+}
+
+function repIsOnAir(prog) {
+  return normalizeTextKey(prog?.Estatus) === 'al aire';
+}
+
+function repGetValidCategoriaName(prog, categoriasPrograma = []) {
+  const raw = normalizeTextKey(prog?.Categoria);
+  if (!raw) return '';
+  const match = (categoriasPrograma || []).find(
+    (c) => normalizeTextKey(c?.Nombre_Categoria) === raw
+  );
+  return match ? String(match.Nombre_Categoria || '').trim() : '';
+}
+
+function repCountSorted(items, getLabel) {
+  const counts = new Map();
+  for (const item of items) {
+    const label = getLabel(item);
+    counts.set(label, (counts.get(label) || 0) + 1);
+  }
+  return Array.from(counts.entries())
+    .map(([label, count]) => ({ label, count }))
+    .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label, 'es'));
+}
+
+function repBuildStats(state) {
+  const data = state?.data || {};
+  const programas = data.PROGRAMAS || [];
+  const talentos = data.TALENTOS || [];
+  const horarios = data.HORARIOS || [];
+  const tiposPrograma = data.CONFIG_TIPOS_PROGRAMA || data.tiposPrograma || [];
+  const categoriasPrograma =
+    data.configCategoriasPrograma || data.CONFIG_CATEGORIAS_PROGRAMA || [];
+
+  const onAirProgramas = programas.filter(repIsOnAir);
+  const onAirIds = new Set(onAirProgramas.map((p) => p.ID_Programa));
+  const emisionesSemanales = horarios.filter((h) => onAirIds.has(h.ID_Programa)).length;
+
+  // 1. Programas Al Aire por Tipo (dona con colores de CONFIG_TIPOS_PROGRAMA)
+  const tipoMap = new Map();
+  for (const p of onAirProgramas) {
+    const meta = getProgramVisualMeta(p, tiposPrograma);
+    const label = meta.tipo || 'Sin definir';
+    const prev = tipoMap.get(label) || { label, count: 0, color: meta.color };
+    prev.count += 1;
+    tipoMap.set(label, prev);
+  }
+  const progByTipo = Array.from(tipoMap.values()).sort((a, b) => b.count - a.count);
+
+  // 2. Programas Al Aire por Categoría (barras horizontales usando CONFIG_CATEGORIAS_PROGRAMA)
+  const progByCategoria = repCountSorted(
+    onAirProgramas,
+    (p) => repGetValidCategoriaName(p, categoriasPrograma) || 'Sin categoría'
+  ).map((item, idx) => ({
+    ...item,
+    color: item.label === 'Sin categoría' ? '#94A3B8' : REP_PALETTE[idx % REP_PALETTE.length],
+  }));
+
+  // 3. Talentos por Tipo (dona)
+  const talByTipo = repCountSorted(
+    talentos,
+    (t) => String(t?.Tipo_Talento || '').trim() || 'Sin especificar'
+  ).map((item, idx) => ({
+    ...item,
+    color: item.label === 'Sin especificar' ? '#94A3B8' : REP_PALETTE[idx % REP_PALETTE.length],
+  }));
+
+  // 4. Talentos por Decanato (barras horizontales)
+  const talByDecanato = repCountSorted(
+    talentos,
+    (t) => String(t?.Decanato || '').trim() || 'Sin especificar'
+  ).map((item, idx) => ({
+    ...item,
+    color: item.label === 'Sin especificar' ? '#94A3B8' : REP_PALETTE[idx % REP_PALETTE.length],
+  }));
+
+  // 5. Talentos por Carrera (barras horizontales)
+  const talByCarrera = repCountSorted(
+    talentos,
+    (t) => String(t?.Carrera || '').trim() || 'Sin especificar'
+  ).map((item, idx) => ({
+    ...item,
+    color: item.label === 'Sin especificar' ? '#94A3B8' : REP_PALETTE[idx % REP_PALETTE.length],
+  }));
+
+  return {
+    kpis: {
+      alAire: onAirProgramas.length,
+      totalTalentos: talentos.length,
+      emisionesSemanales,
+    },
+    charts: {
+      progByTipo,
+      progByCategoria,
+      talByTipo,
+      talByDecanato,
+      talByCarrera,
+    },
+  };
+}
+
+function repTruncateText(ctx, text, maxWidth) {
+  if (ctx.measureText(text).width <= maxWidth) return text;
+  let out = text;
+  while (out.length > 3 && ctx.measureText(`${out}…`).width > maxWidth) {
+    out = out.slice(0, -1);
+  }
+  return `${out}…`;
+}
+
+function repDrawDonutChart(canvas, items, centerLabel) {
+  if (!canvas) return;
+  const width = 560;
+  const rowHeight = 26;
+  const legendHeight = Math.max(1, items.length) * rowHeight + 24;
+  const height = Math.max(250, legendHeight);
+  const scale = 2;
+
+  canvas.width = width * scale;
+  canvas.height = height * scale;
+  const ctx = canvas.getContext('2d');
+  ctx.scale(scale, scale);
+
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, width, height);
+
+  const total = items.reduce((sum, i) => sum + i.count, 0);
+  const cx = 115;
+  const cy = height / 2;
+  const outerR = 78;
+  const innerR = 44;
+
+  if (total === 0) {
+    ctx.beginPath();
+    ctx.arc(cx, cy, outerR, 0, Math.PI * 2);
+    ctx.arc(cx, cy, innerR, 0, Math.PI * 2, true);
+    ctx.fillStyle = '#e2e8f0';
+    ctx.fill();
+  } else {
+    let angle = -Math.PI / 2;
+    for (const item of items) {
+      if (item.count <= 0) continue;
+      const slice = (item.count / total) * Math.PI * 2;
+      ctx.beginPath();
+      ctx.arc(cx, cy, outerR, angle, angle + slice);
+      ctx.arc(cx, cy, innerR, angle + slice, angle, true);
+      ctx.closePath();
+      ctx.fillStyle = item.color;
+      ctx.fill();
+      angle += slice;
+    }
+  }
+
+  ctx.fillStyle = '#0f172a';
+  ctx.font = 'bold 24px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(String(total), cx, cy - 8);
+
+  ctx.fillStyle = '#64748b';
+  ctx.font = '600 11px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+  ctx.fillText(centerLabel, cx, cy + 12);
+
+  // Legend on the right
+  const legendX = 225;
+  const startY = Math.max(22, (height - items.length * rowHeight) / 2 + 8);
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+
+  if (items.length === 0) {
+    ctx.fillStyle = '#64748b';
+    ctx.font = '13px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+    ctx.fillText('Sin registros disponibles', legendX, cy);
+    return;
+  }
+
+  items.forEach((item, idx) => {
+    const y = startY + idx * rowHeight;
+    const pct = total > 0 ? Math.round((item.count / total) * 100) : 0;
+
+    ctx.fillStyle = item.color;
+    ctx.beginPath();
+    ctx.arc(legendX, y, 5.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = '#0f172a';
+    ctx.font = '600 12.5px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+    const labelStr = repTruncateText(ctx, item.label, 200);
+    ctx.fillText(labelStr, legendX + 14, y);
+
+    ctx.fillStyle = '#475569';
+    ctx.font = 'bold 12.5px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+    ctx.textAlign = 'right';
+    ctx.fillText(`${item.count} (${pct}%)`, width - 16, y);
+    ctx.textAlign = 'left';
+  });
+}
+
+function repDrawHorizontalBarsChart(canvas, items, isWide = false) {
+  if (!canvas) return;
+  const width = isWide ? 780 : 560;
+  const rowH = 30;
+  const topPad = 14;
+  const bottomPad = 14;
+  const height = Math.max(220, topPad + Math.max(1, items.length) * rowH + bottomPad);
+  const scale = 2;
+
+  canvas.width = width * scale;
+  canvas.height = height * scale;
+  const ctx = canvas.getContext('2d');
+  ctx.scale(scale, scale);
+
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, width, height);
+
+  const total = items.reduce((sum, i) => sum + i.count, 0);
+  if (items.length === 0 || total === 0) {
+    ctx.fillStyle = '#64748b';
+    ctx.font = '13px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('Sin registros disponibles', width / 2, height / 2);
+    return;
+  }
+
+  const maxCount = Math.max(1, ...items.map((i) => i.count));
+  const labelW = isWide ? 235 : 165;
+  const valueW = 86;
+  const barAreaW = width - labelW - valueW - 24;
+
+  items.forEach((item, idx) => {
+    const y = topPad + idx * rowH + rowH / 2;
+    const pct = Math.round((item.count / total) * 100);
+    const barW = Math.max(4, (item.count / maxCount) * barAreaW);
+
+    ctx.fillStyle = '#1e293b';
+    ctx.font = '600 12px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(repTruncateText(ctx, item.label, labelW - 10), 12, y);
+
+    // Track
+    ctx.fillStyle = '#f1f5f9';
+    ctx.fillRect(labelW, y - 8, barAreaW, 16);
+
+    // Bar
+    ctx.fillStyle = item.color;
+    ctx.fillRect(labelW, y - 8, barW, 16);
+
+    // Count + %
+    ctx.fillStyle = '#334155';
+    ctx.font = 'bold 12px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+    ctx.textAlign = 'right';
+    ctx.fillText(`${item.count} (${pct}%)`, width - 12, y);
+  });
+}
+
+function repRenderAllCanvases(container, stats) {
+  repDrawDonutChart(
+    container.querySelector('#rep-canvas-prog-tipo'),
+    stats.charts.progByTipo,
+    'Programas'
+  );
+  repDrawHorizontalBarsChart(
+    container.querySelector('#rep-canvas-prog-cat'),
+    stats.charts.progByCategoria,
+    false
+  );
+  repDrawDonutChart(
+    container.querySelector('#rep-canvas-tal-tipo'),
+    stats.charts.talByTipo,
+    'Talentos'
+  );
+  repDrawHorizontalBarsChart(
+    container.querySelector('#rep-canvas-tal-decanato'),
+    stats.charts.talByDecanato,
+    false
+  );
+  repDrawHorizontalBarsChart(
+    container.querySelector('#rep-canvas-tal-carrera'),
+    stats.charts.talByCarrera,
+    true
+  );
+}
+
+function repBuildGroupedBecariosSections(draft, becariosList) {
+  const becariosMap = new Map(
+    (becariosList || []).map((b) => [String(b?.ID_Becario || '').trim(), b])
+  );
+  const grouped = new Map();
+
+  for (const act of draft?.becariosActividades || []) {
+    const id = String(act?.becarioId || '').trim();
+    const tarea = String(act?.tarea || '').trim();
+    if (!id || !tarea) continue;
+
+    if (!grouped.has(id)) {
+      const person = becariosMap.get(id);
+      const nombre = String(person?.Nombre_Completo || id).trim();
+      const area = String(person?.Area || '').trim();
+      const rol = String(person?.Rol || '').trim();
+      let meta = '';
+      if (area && rol) meta = `${area} — ${rol}`;
+      else if (area) meta = area;
+      else if (rol) meta = rol;
+      grouped.set(id, { id, nombre, meta, tareas: [] });
+    }
+    grouped.get(id).tareas.push(tarea);
+  }
+
+  return Array.from(grouped.values());
+}
+
+function repCollectExportPayload(container, draft, stats, becariosList) {
+  const periodLabel =
+    draft.fechaInicio && draft.fechaFin
+      ? `${formatDateShort(draft.fechaInicio)} — ${formatDateShort(draft.fechaFin)}`
+      : formatDateShort(repToIsoDate(new Date()));
+
+  const fileDate = draft.fechaFin || repToIsoDate(new Date());
+
+  const narrativeSections = REP_FORM_FIELDS.map((f) => ({
+    id: f.id,
+    label: f.label,
+    value: String(draft[f.id] || '').trim(),
+  })).filter((s) => s.value !== '');
+
+  const becariosGroups = repBuildGroupedBecariosSections(draft, becariosList);
+
+  const chartDefs = [
+    { id: '#rep-canvas-prog-tipo', title: 'Programas Al Aire por Tipo', layout: 'half' },
+    { id: '#rep-canvas-prog-cat', title: 'Programas Al Aire por Categoría', layout: 'half' },
+    { id: '#rep-canvas-tal-tipo', title: 'Talentos por Tipo', layout: 'half' },
+    { id: '#rep-canvas-tal-decanato', title: 'Talentos por Decanato', layout: 'half' },
+    { id: '#rep-canvas-tal-carrera', title: 'Talentos por Carrera', layout: 'wide' },
+  ];
+
+  const charts = chartDefs.map((def) => {
+    const canvas = container.querySelector(def.id);
+    return {
+      title: def.title,
+      layout: def.layout,
+      width: canvas?.width || 1120,
+      height: canvas?.height || 500,
+      dataUrl: canvas ? canvas.toDataURL('image/png') : '',
+    };
+  });
+
+  return {
+    fileDate,
+    periodLabel,
+    kpis: stats.kpis,
+    narrativeSections,
+    becariosGroups,
+    charts,
+  };
+}
+
+function repDownloadEditableDoc(payload) {
+  const { fileDate, periodLabel, kpis, narrativeSections, becariosGroups = [], charts } = payload;
+
+  const narrativeHtml = narrativeSections
+    .map(
+      (sec) => `
+      <h2 style="font-size:13pt; color:#0B2545; border-bottom:1px solid #CBD5E1; padding-bottom:4px; margin-top:16px; margin-bottom:6px;">
+        ${escapeHtml(sec.label)}
+      </h2>
+      <p style="font-size:10.5pt; line-height:1.5; color:#1E293B; margin-top:0; margin-bottom:12px;">
+        ${escapeHtml(sec.value).replace(/\n/g, '<br />')}
+      </p>`
+    )
+    .join('');
+
+  const becariosHtml = becariosGroups.length
+    ? `
+      <h2 style="font-size:13pt; color:#0B2545; border-bottom:1px solid #CBD5E1; padding-bottom:4px; margin-top:16px; margin-bottom:8px;">
+        Tareas y trabajos de los becarios / pasantes
+      </h2>
+      ${becariosGroups
+        .map(
+          (g) => `
+          <div style="margin-bottom:10px;">
+            <div style="font-size:10.5pt; color:#0F172A; margin-bottom:3px;">
+              <strong>${escapeHtml(g.nombre)}</strong>${g.meta ? ` <span style="color:#475569;">(${escapeHtml(g.meta)})</span>` : ''}
+            </div>
+            <ul style="margin:0 0 6px 20px; padding:0; font-size:10.5pt; line-height:1.45; color:#1E293B;">
+              ${g.tareas.map((t) => `<li style="margin-bottom:2px;">${escapeHtml(t)}</li>`).join('')}
+            </ul>
+          </div>`
+        )
+        .join('')}`
+    : '';
+
+  const chartsHtml = charts
+    .filter((c) => c.dataUrl)
+    .map(
+      (c) => `
+      <div style="margin-top:14px; margin-bottom:14px; page-break-inside:avoid;">
+        <h3 style="font-size:11.5pt; color:#0B2545; margin-bottom:6px;">${escapeHtml(c.title)}</h3>
+        <img src="${c.dataUrl}" alt="${escapeHtml(c.title)}" width="620" style="max-width:100%; height:auto; border:1px solid #E2E8F0;" />
+      </div>`
+    )
+    .join('');
+
+  const docHtml = `<!DOCTYPE html>
+<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40" lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <title>UNIMAR RADIO GLOBAL — Informe Semanal de Gestión</title>
+</head>
+<body style="font-family:Calibri, Arial, sans-serif; color:#0F172A; margin:24px;">
+  <div style="background-color:#0B2545; color:#FFFFFF; padding:16px 20px; margin-bottom:16px;">
+    <h1 style="margin:0 0 4px 0; font-size:16pt; color:#FFFFFF;">UNIMAR RADIO GLOBAL — Informe Semanal de Gestión</h1>
+    <p style="margin:0; font-size:10.5pt; color:#E2E8F0;">Periodo: ${escapeHtml(periodLabel)}</p>
+  </div>
+
+  <table width="100%" cellspacing="8" cellpadding="10" style="border-collapse:separate; margin-bottom:16px;">
+    <tr>
+      <td width="33%" style="background-color:#F8FAFC; border:1px solid #CBD5E1; text-align:center;">
+        <div style="font-size:9pt; color:#475569; text-transform:uppercase;">Programas Al Aire</div>
+        <div style="font-size:18pt; font-weight:bold; color:#0B2545;">${escapeHtml(String(kpis.alAire))}</div>
+      </td>
+      <td width="33%" style="background-color:#F8FAFC; border:1px solid #CBD5E1; text-align:center;">
+        <div style="font-size:9pt; color:#475569; text-transform:uppercase;">Total Talentos</div>
+        <div style="font-size:18pt; font-weight:bold; color:#0B2545;">${escapeHtml(String(kpis.totalTalentos))}</div>
+      </td>
+      <td width="33%" style="background-color:#F8FAFC; border:1px solid #CBD5E1; text-align:center;">
+        <div style="font-size:9pt; color:#475569; text-transform:uppercase;">Emisiones Semanales</div>
+        <div style="font-size:18pt; font-weight:bold; color:#0B2545;">${escapeHtml(String(kpis.emisionesSemanales))}</div>
+      </td>
+    </tr>
+  </table>
+
+  ${narrativeHtml}
+  ${becariosHtml}
+
+  <h2 style="font-size:13pt; color:#0B2545; border-bottom:1px solid #CBD5E1; padding-bottom:4px; margin-top:18px;">
+    Estadísticas de Programación y Talentos
+  </h2>
+  ${chartsHtml}
+</body>
+</html>`;
+
+  const blob = new Blob(['\ufeff', docHtml], { type: 'application/msword;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `Unimar-Radio-Informe-Semanal-${fileDate}.doc`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  showToast({ message: 'Documento editable (.doc) descargado.', type: 'success' });
+}
+
+function repOpenQuickBecarioModal(onCreated) {
+  openModal({
+    title: 'Nuevo Becario / Pasante',
+    bodyHtml: `
+      <form id="rep-quick-bec-form" class="form-grid" novalidate>
+        <div class="form-field">
+          <label class="form-label" for="rep-qbec-nombre">Nombre completo *</label>
+          <input id="rep-qbec-nombre" class="input" type="text" required placeholder="Ej. María Pérez" />
+        </div>
+        <div class="form-field">
+          <label class="form-label" for="rep-qbec-area">Área</label>
+          <input id="rep-qbec-area" class="input" type="text" placeholder="Ej. Comunicación Social, Diseño Gráfico, Producción" />
+        </div>
+        <div class="form-field">
+          <label class="form-label" for="rep-qbec-rol-sel">Rol</label>
+          <select id="rep-qbec-rol-sel" class="select">
+            ${REP_BECARIO_ROLES.map((r) => `<option value="${escapeHtml(r)}">${escapeHtml(r)}</option>`).join('')}
+            <option value="Otro">Otro</option>
+          </select>
+          <input id="rep-qbec-rol-custom" class="input" type="text" placeholder="Especifica el rol personalizado..." style="margin-top:var(--space-2); display:none;" />
+        </div>
+        <p id="rep-qbec-err" class="form-error" role="alert" hidden></p>
+      </form>
+    `,
+    footerHtml: `
+      <button type="button" class="btn btn-secondary" data-modal-close>Cancelar</button>
+      <button type="submit" form="rep-quick-bec-form" class="btn btn-primary" id="btn-save-rep-qbec">Guardar</button>
+    `,
+    onMount: (panel, close) => {
+      const form = panel.querySelector('#rep-quick-bec-form');
+      const errEl = panel.querySelector('#rep-qbec-err');
+      const rolSelEl = panel.querySelector('#rep-qbec-rol-sel');
+      const rolCustomEl = panel.querySelector('#rep-qbec-rol-custom');
+      const saveBtn = panel.querySelector('#btn-save-rep-qbec');
+      panel.querySelector('[data-modal-close]')?.addEventListener('click', close);
+
+      rolSelEl?.addEventListener('change', () => {
+        const showCustom = rolSelEl.value === 'Otro';
+        rolCustomEl.style.display = showCustom ? 'block' : 'none';
+        if (showCustom) rolCustomEl.focus();
+      });
+
+      form.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        errEl.hidden = true;
+        const nombre = panel.querySelector('#rep-qbec-nombre').value.trim();
+        if (!nombre) {
+          errEl.textContent = 'El nombre completo es obligatorio.';
+          errEl.hidden = false;
+          return;
+        }
+        const rolSel = rolSelEl.value;
+        const rolCustom = rolCustomEl.value.trim();
+        if (rolSel === 'Otro' && !rolCustom) {
+          errEl.textContent = 'Especifica el rol personalizado.';
+          errEl.hidden = false;
+          return;
+        }
+
+        const list = getState().data.CONFIG_BECARIOS || getState().data.configBecarios || [];
+        const record = {
+          ID_Becario: generateNextId('BEC', list, 'ID_Becario'),
+          Nombre_Completo: nombre,
+          Area: panel.querySelector('#rep-qbec-area').value.trim(),
+          Rol: rolSel === 'Otro' ? rolCustom : rolSel,
+          Activo: 'TRUE',
+        };
+
+        saveBtn.disabled = true;
+        try {
+          const saved = await saveRecord('CONFIG_BECARIOS', record);
+          const finalRec = saved?.ID_Becario ? { ...record, ...saved } : record;
+          dispatch({
+            type: 'UPSERT_RECORD',
+            entity: 'CONFIG_BECARIOS',
+            record: finalRec,
+            idField: 'ID_Becario',
+          });
+          showToast({ message: `Becario "${finalRec.Nombre_Completo}" agregado.`, type: 'success' });
+          close();
+          onCreated(finalRec);
+        } catch (err) {
+          errEl.textContent = err.message || 'No se pudo guardar el becario.';
+          errEl.hidden = false;
+          saveBtn.disabled = false;
+        }
+      });
+    },
+  });
+}
+function mountReportesScreen(container) {
+  let draft = repLoadDraft();
+
+  const paint = () => {
+    const state = getState();
+    const becarios = state?.data?.configBecarios || state?.data?.CONFIG_BECARIOS || [];
+    const stats = repBuildStats(state);
+
+    renderReportesView(container, {
+      fields: REP_FORM_FIELDS,
+      draft,
+      becarios,
+      kpis: stats.kpis,
+    });
+
+    repRenderAllCanvases(container, stats);
+
+    container.querySelector('#rep-fecha-inicio')?.addEventListener('change', (e) => {
+      draft.fechaInicio = e.target.value;
+      repSaveDraft(draft);
+    });
+    container.querySelector('#rep-fecha-fin')?.addEventListener('change', (e) => {
+      draft.fechaFin = e.target.value;
+      repSaveDraft(draft);
+    });
+
+    container.querySelectorAll('[data-rep-field]').forEach((el) => {
+      el.addEventListener('input', () => {
+        draft[el.dataset.repField] = el.value;
+        repSaveDraft(draft);
+      });
+    });
+
+    container.querySelector('#rep-btn-add-bec-act')?.addEventListener('click', () => {
+      draft.becariosActividades.push({ becarioId: '', tarea: '' });
+      repSaveDraft(draft);
+      paint();
+    });
+
+    container.querySelector('#rep-btn-new-becario')?.addEventListener('click', () => {
+      repOpenQuickBecarioModal((created) => {
+        const emptyRow = draft.becariosActividades.find((r) => !r.becarioId);
+        if (emptyRow && created?.ID_Becario) {
+          emptyRow.becarioId = created.ID_Becario;
+          repSaveDraft(draft);
+        }
+        paint();
+      });
+    });
+
+    container.querySelectorAll('[data-rep-bec-select]').forEach((sel) => {
+      sel.addEventListener('change', () => {
+        const idx = Number(sel.dataset.repBecSelect);
+        if (draft.becariosActividades[idx]) {
+          draft.becariosActividades[idx].becarioId = sel.value;
+          repSaveDraft(draft);
+        }
+      });
+    });
+
+    container.querySelectorAll('[data-rep-bec-tarea]').forEach((ta) => {
+      ta.addEventListener('input', () => {
+        const idx = Number(ta.dataset.repBecTarea);
+        if (draft.becariosActividades[idx]) {
+          draft.becariosActividades[idx].tarea = ta.value;
+          repSaveDraft(draft);
+        }
+      });
+    });
+
+    container.querySelectorAll('[data-rep-bec-rm]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const idx = Number(btn.dataset.repBecRm);
+        draft.becariosActividades.splice(idx, 1);
+        repSaveDraft(draft);
+        paint();
+      });
+    });
+
+    container.querySelector('#rep-btn-clear-draft')?.addEventListener('click', () => {
+      draft = repCreateEmptyDraft();
+      localStorage.removeItem(REP_DRAFT_STORAGE_KEY);
+      showToast({ message: 'Borrador del informe limpiado.', type: 'info' });
+      paint();
+    });
+
+    container.querySelector('#rep-btn-pdf')?.addEventListener('click', async () => {
+      const currentBecarios =
+        getState()?.data?.configBecarios || getState()?.data?.CONFIG_BECARIOS || [];
+      const payload = repCollectExportPayload(container, draft, stats, currentBecarios);
+      await exportVisualWeeklyPdf(payload);
+    });
+
+    container.querySelector('#rep-btn-doc')?.addEventListener('click', () => {
+      const currentBecarios =
+        getState()?.data?.configBecarios || getState()?.data?.CONFIG_BECARIOS || [];
+      const payload = repCollectExportPayload(container, draft, stats, currentBecarios);
+      repDownloadEditableDoc(payload);
+    });
+  };
+
+  paint();
+  return null;
+}
+
+
 /* --- src/screens/configuracion/configuracion.view.js --- */
 
 function renderTiposCard(tipos) {
@@ -6339,6 +8006,54 @@ function renderCategoriasCard(categorias) {
   `;
 }
 
+function cfgBecIsActivo(val) {
+  const norm = String(val ?? 'TRUE').trim().toLowerCase();
+  return norm !== 'false' && norm !== 'no' && norm !== '0';
+}
+
+function cfgBecRenderCard(becarios) {
+  const rows = becarios.length
+    ? becarios
+        .map((b) => {
+          const activo = cfgBecIsActivo(b.Activo);
+          return `
+            <tr>
+              <td><code>${escapeHtml(b.ID_Becario)}</code></td>
+              <td><strong>${escapeHtml(b.Nombre_Completo)}</strong></td>
+              <td>${escapeHtml(b.Area || '—')}</td>
+              <td>${escapeHtml(b.Rol || 'Becario')}</td>
+              <td>
+                <span class="badge ${activo ? 'badge--aire' : 'badge--fuera'}">${activo ? 'Activo' : 'Inactivo'}</span>
+              </td>
+              <td class="config-row-actions">
+                <button type="button" class="btn btn-secondary btn-sm" data-edit-becario="${escapeHtml(b.ID_Becario)}">Editar</button>
+                <button type="button" class="btn btn-danger btn-sm" data-del-becario="${escapeHtml(b.ID_Becario)}">Eliminar</button>
+              </td>
+            </tr>
+          `;
+        })
+        .join('')
+    : '<tr><td colspan="6" class="form-hint">No hay becarios o pasantes registrados.</td></tr>';
+
+  return `
+    <section class="card">
+      <div class="card-header">
+        <div>
+          <h2 class="card-title">Becarios / Pasantes</h2>
+          <p class="form-hint">Catálogo dinámico para <code>CONFIG_BECARIOS</code></p>
+        </div>
+        <button type="button" class="btn btn-primary btn-sm" id="btn-new-becario">+ Nuevo Becario</button>
+      </div>
+      <div class="table-wrap">
+        <table class="table">
+          <thead><tr><th>ID</th><th>Nombre</th><th>Área</th><th>Rol</th><th>Estado</th><th></th></tr></thead>
+          <tbody>${rows}</tbody>
+        </table>
+      </div>
+    </section>
+  `;
+}
+
 function renderCatalogoCard(catalogo) {
   const rows = catalogo.length
     ? catalogo
@@ -6376,11 +8091,12 @@ function renderCatalogoCard(catalogo) {
     </section>
   `;
 }
-function renderConfiguracionView(container, tipos, categorias, catalogo) {
+function renderConfiguracionView(container, tipos, categorias, becarios, catalogo) {
   container.innerHTML = `
     <div class="config-grid">
       ${renderTiposCard(tipos)}
       ${renderCategoriasCard(categorias)}
+      ${cfgBecRenderCard(becarios)}
       ${renderCatalogoCard(catalogo)}
     </div>
   `;
@@ -6546,6 +8262,118 @@ function openCategoriaModal(existing = null, onDone) {
   });
 }
 
+const CFG_BEC_ROLES = ['Becario', 'Pasante', 'Colaborador', 'Servicio Comunitario'];
+
+function cfgBecOpenModal(existing = null, onDone) {
+  const isEdit = Boolean(existing?.ID_Becario);
+  const rawActivo = String(existing?.Activo ?? 'TRUE').trim().toLowerCase();
+  const currentActivo = rawActivo !== 'false' && rawActivo !== 'no' && rawActivo !== '0';
+  const existingRol = String(existing?.Rol || 'Becario').trim() || 'Becario';
+  const isCustomRol = !CFG_BEC_ROLES.includes(existingRol);
+  const selectedRolOption = isCustomRol ? 'Otro' : existingRol;
+
+  openModal({
+    title: isEdit ? `Editar Becario (${existing.ID_Becario})` : 'Nuevo Becario / Pasante',
+    bodyHtml: `
+      <form id="cfg-bec-form" class="form-grid" novalidate>
+        <div class="form-field">
+          <label class="form-label" for="cfg-bec-nombre">Nombre completo *</label>
+          <input id="cfg-bec-nombre" class="input" type="text" required placeholder="Ej. María Pérez" value="${escapeHtml(existing?.Nombre_Completo || '')}" />
+        </div>
+        <div class="form-field">
+          <label class="form-label" for="cfg-bec-area">Área</label>
+          <input id="cfg-bec-area" class="input" type="text" placeholder="Ej. Comunicación Social, Diseño Gráfico, Producción" value="${escapeHtml(existing?.Area || '')}" />
+        </div>
+        <div class="form-field">
+          <label class="form-label" for="cfg-bec-rol-sel">Rol</label>
+          <select id="cfg-bec-rol-sel" class="select">
+            ${CFG_BEC_ROLES.map(
+              (r) => `<option value="${escapeHtml(r)}" ${selectedRolOption === r ? 'selected' : ''}>${escapeHtml(r)}</option>`
+            ).join('')}
+            <option value="Otro" ${selectedRolOption === 'Otro' ? 'selected' : ''}>Otro</option>
+          </select>
+          <input
+            id="cfg-bec-rol-custom"
+            class="input"
+            type="text"
+            placeholder="Especifica el rol personalizado..."
+            value="${isCustomRol ? escapeHtml(existingRol) : ''}"
+            style="margin-top:var(--space-2); display:${isCustomRol ? 'block' : 'none'};"
+          />
+        </div>
+        <div class="form-field">
+          <label class="form-label" for="cfg-bec-activo">Estado</label>
+          <select id="cfg-bec-activo" class="select">
+            <option value="TRUE" ${currentActivo ? 'selected' : ''}>Activo</option>
+            <option value="FALSE" ${!currentActivo ? 'selected' : ''}>Inactivo</option>
+          </select>
+        </div>
+        <p id="cfg-bec-err" class="form-error" role="alert" hidden></p>
+      </form>
+    `,
+    footerHtml: `
+      <button type="button" class="btn btn-secondary" data-modal-close>Cancelar</button>
+      <button type="submit" form="cfg-bec-form" class="btn btn-primary" id="btn-save-cfg-bec">Guardar</button>
+    `,
+    onMount: (panel, close) => {
+      const form = panel.querySelector('#cfg-bec-form');
+      const errEl = panel.querySelector('#cfg-bec-err');
+      const rolSelEl = panel.querySelector('#cfg-bec-rol-sel');
+      const rolCustomEl = panel.querySelector('#cfg-bec-rol-custom');
+      panel.querySelector('[data-modal-close]')?.addEventListener('click', close);
+
+      rolSelEl?.addEventListener('change', () => {
+        const showCustom = rolSelEl.value === 'Otro';
+        rolCustomEl.style.display = showCustom ? 'block' : 'none';
+        if (showCustom) rolCustomEl.focus();
+      });
+
+      form.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        const nombre = panel.querySelector('#cfg-bec-nombre').value.trim();
+        if (!nombre) {
+          errEl.textContent = 'El nombre completo del becario es obligatorio.';
+          errEl.hidden = false;
+          return;
+        }
+        const rolSel = rolSelEl.value;
+        const rolCustom = rolCustomEl.value.trim();
+        if (rolSel === 'Otro' && !rolCustom) {
+          errEl.textContent = 'Especifica el rol personalizado.';
+          errEl.hidden = false;
+          return;
+        }
+        const finalRol = rolSel === 'Otro' ? rolCustom : rolSel;
+
+        const list = getState().data.CONFIG_BECARIOS || getState().data.configBecarios || [];
+        const record = {
+          ID_Becario: existing?.ID_Becario || generateNextId('BEC', list, 'ID_Becario'),
+          Nombre_Completo: nombre,
+          Area: panel.querySelector('#cfg-bec-area').value.trim(),
+          Rol: finalRol,
+          Activo: panel.querySelector('#cfg-bec-activo').value,
+        };
+        try {
+          const saved = await saveRecord('CONFIG_BECARIOS', record);
+          const finalRec = saved?.ID_Becario ? { ...record, ...saved } : record;
+          dispatch({
+            type: 'UPSERT_RECORD',
+            entity: 'CONFIG_BECARIOS',
+            record: finalRec,
+            idField: 'ID_Becario',
+          });
+          showToast({ message: 'Becario / pasante guardado.', type: 'success' });
+          close();
+          onDone();
+        } catch (err) {
+          errEl.textContent = err.message || 'No se pudo guardar.';
+          errEl.hidden = false;
+        }
+      });
+    },
+  });
+}
+
 function openCatalogoModal(existing = null, onDone) {
   const isEdit = Boolean(existing);
   openModal({
@@ -6620,12 +8448,13 @@ function mountConfiguracionScreen(container) {
     const state = getState();
     const tipos = state.data.CONFIG_TIPOS_PROGRAMA || [];
     const categorias = state.data.configCategoriasPrograma || state.data.CONFIG_CATEGORIAS_PROGRAMA || [];
+    const becarios = state.data.configBecarios || state.data.CONFIG_BECARIOS || [];
     const catalogo = (state.data.CATALOGO_ACADEMICO || []).map((c) => ({
       ...c,
       _rowKey: c._rowKey || `${c.Decanato}||${c.Carrera}`,
     }));
 
-    renderConfiguracionView(container, tipos, categorias, catalogo);
+    renderConfiguracionView(container, tipos, categorias, becarios, catalogo);
 
     container.querySelector('#btn-new-tipo')?.addEventListener('click', () => openTipoModal(null, paint));
     container.querySelectorAll('[data-edit-tipo]').forEach((btn) => {
@@ -6664,6 +8493,28 @@ function mountConfiguracionScreen(container) {
           await deleteRecord('CONFIG_CATEGORIAS_PROGRAMA', id);
           dispatch({ type: 'DELETE_RECORD', entity: 'CONFIG_CATEGORIAS_PROGRAMA', id, idField: 'ID_Categoria' });
           showToast({ message: 'Categoría eliminada.', type: 'success' });
+          paint();
+        } catch (err) {
+          showToast({ message: err.message, type: 'error' });
+        }
+      });
+    });
+
+    container.querySelector('#btn-new-becario')?.addEventListener('click', () => cfgBecOpenModal(null, paint));
+    container.querySelectorAll('[data-edit-becario]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const target = becarios.find((b) => b.ID_Becario === btn.dataset.editBecario);
+        if (target) cfgBecOpenModal(target, paint);
+      });
+    });
+    container.querySelectorAll('[data-del-becario]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const id = btn.dataset.delBecario;
+        if (!window.confirm(`¿Eliminar becario ${id}?`)) return;
+        try {
+          await deleteRecord('CONFIG_BECARIOS', id);
+          dispatch({ type: 'DELETE_RECORD', entity: 'CONFIG_BECARIOS', id, idField: 'ID_Becario' });
+          showToast({ message: 'Becario eliminado.', type: 'success' });
           paint();
         } catch (err) {
           showToast({ message: err.message, type: 'error' });
@@ -6711,6 +8562,7 @@ function mountConfiguracionScreen(container) {
 
 
 /* --- src/main.js --- */
+
 
 
 
@@ -6880,6 +8732,7 @@ function bootstrap() {
   registerScreen('programas', withConnectionGuard(mountProgramasScreen));
   registerScreen('horarios', withConnectionGuard(mountHorariosScreen));
   registerScreen('redes', withConnectionGuard(mountRedesScreen));
+  registerScreen('reportes', withConnectionGuard(mountReportesScreen));
   registerScreen('configuracion', withConnectionGuard(mountConfiguracionScreen));
 
   subscribe((state) => {

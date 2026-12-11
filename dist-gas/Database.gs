@@ -9,6 +9,7 @@ var ENTITY_META_ = {
   HORARIOS: { idField: 'ID_Horario', prefix: 'HOR' },
   CONFIG_TIPOS_PROGRAMA: { idField: 'ID_Tipo', prefix: 'TIPO' },
   CONFIG_CATEGORIAS_PROGRAMA: { idField: 'ID_Categoria', prefix: 'CAT' },
+  CONFIG_BECARIOS: { idField: 'ID_Becario', prefix: 'BEC' },
   CATALOGO_ACADEMICO: { idField: null, prefix: null },
   CONTROL_REDES: { idField: 'ID_Control', prefix: 'RED' },
 };
@@ -20,6 +21,8 @@ var ENTITY_ALIAS_ = {
   tiposPrograma: 'CONFIG_TIPOS_PROGRAMA',
   configCategoriasPrograma: 'CONFIG_CATEGORIAS_PROGRAMA',
   categoriasPrograma: 'CONFIG_CATEGORIAS_PROGRAMA',
+  configBecarios: 'CONFIG_BECARIOS',
+  becarios: 'CONFIG_BECARIOS',
   catalogoAcademico: 'CATALOGO_ACADEMICO',
   controlRedes: 'CONTROL_REDES',
 };
@@ -111,6 +114,7 @@ function dbGetInitialData() {
 
   var controlRedes = readSheetObjects_(ss, 'CONTROL_REDES');
   var categoriasPrograma = readSheetObjects_(ss, 'CONFIG_CATEGORIAS_PROGRAMA');
+  var becarios = readSheetObjects_(ss, 'CONFIG_BECARIOS');
 
   return {
     PROGRAMAS: programas,
@@ -120,6 +124,8 @@ function dbGetInitialData() {
     CONFIG_TIPOS_PROGRAMA: readSheetObjects_(ss, 'CONFIG_TIPOS_PROGRAMA'),
     CONFIG_CATEGORIAS_PROGRAMA: categoriasPrograma,
     configCategoriasPrograma: categoriasPrograma,
+    CONFIG_BECARIOS: becarios,
+    configBecarios: becarios,
     CONTROL_REDES: controlRedes,
     controlRedes: controlRedes,
   };

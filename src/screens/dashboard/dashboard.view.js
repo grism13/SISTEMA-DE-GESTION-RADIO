@@ -1,8 +1,77 @@
 import { escapeHtml, formatDateShort, getStatusBadgeClass } from '../../core/formatters.js';
 
-function renderTasksPanel(tasks) {
-  const pendingHtml = tasks.pendingPrograms.length
-    ? tasks.pendingPrograms
+function dashRenderKpiRow(kpis) {
+  return `
+    <section class="dash-kpis-row" aria-label="Indicadores clave">
+      <article class="dash-kpi-card dash-kpi-aire">
+        <span class="dash-kpi-label">Programas Al aire</span>
+        <strong class="dash-kpi-value">${kpis.alAire}</strong>
+        <span class="dash-kpi-meta">${kpis.enProcesoPendientes} En proceso / Pendientes${kpis.tipoSummary ? ` · ${escapeHtml(kpis.tipoSummary)}` : ''}</span>
+      </article>
+      <article class="dash-kpi-card dash-kpi-emisiones">
+        <span class="dash-kpi-label">Emisiones semanales activas</span>
+        <strong class="dash-kpi-value">${kpis.emisionesSemanales}</strong>
+        <span class="dash-kpi-meta">Solo programas Al aire</span>
+      </article>
+      <article class="dash-kpi-card dash-kpi-talentos">
+        <span class="dash-kpi-label">Talentos registrados</span>
+        <strong class="dash-kpi-value">${kpis.totalTalentos}</strong>
+        <span class="dash-kpi-meta">${escapeHtml(kpis.talentosBreakdown)}</span>
+      </article>
+      <button type="button" class="dash-kpi-card dash-kpi-redes dash-kpi-clickable" data-dash-nav="redes" title="Ir a Control de Redes">
+        <span class="dash-kpi-label">Avance de Redes</span>
+        <strong class="dash-kpi-value">${kpis.redesCompletos} / ${kpis.totalProgramas}</strong>
+        <span class="dash-kpi-meta">${kpis.redesCompletos} completos · ${kpis.redesPorPublicar} por publicar</span>
+      </button>
+    </section>
+  `;
+}
+
+function dashRenderQuickBar() {
+  return `
+    <section class="dash-quick-bar" aria-label="Accesos rápidos">
+      <span class="dash-card-subtitle" style="font-weight:700; text-transform:uppercase; letter-spacing:0.04em;">Accesos rápidos</span>
+      <div class="dash-quick-actions">
+        <button type="button" class="btn btn-secondary btn-sm" data-dash-nav="programas">Ir a Programas</button>
+        <button type="button" class="btn btn-secondary btn-sm" data-dash-nav="horarios">Ir a Horarios</button>
+        <button type="button" class="btn btn-secondary btn-sm" data-dash-nav="redes">Ir a Control de Redes</button>
+        <button type="button" class="btn btn-secondary btn-sm" data-dash-nav="talentos">Ir a Talentos</button>
+      </div>
+    </section>
+  `;
+}
+
+function dashRenderAlertsPanel(alerts) {
+  const collisionHtml = alerts.weekCollisions > 0
+    ? `
+      <button type="button" class="dash-list-item dash-list-item-clickable" data-dash-nav="horarios">
+        <div>
+          <span class="dash-item-title">⚠ ${alerts.weekCollisions} choque(s) de horario (Al aire)</span>
+          <span class="dash-item-sub">Emisiones activas superpuestas esta semana · Clic para resolver</span>
+        </div>
+        <span class="dash-alert-badge dash-alert-urgent">Revisar</span>
+      </button>`
+    : '<p class="dash-empty-note">Sin choques de horario en programas Al aire esta semana.</p>';
+
+  const redesPorPublicarHtml = alerts.redesPorPublicar.length
+    ? alerts.redesPorPublicar
+        .map(
+          (r) => `
+          <li>
+            <button type="button" class="dash-list-item dash-list-item-clickable" data-dash-nav="redes">
+              <div>
+                <span class="dash-item-title">${escapeHtml(r.nombre)}</span>
+                <span class="dash-item-sub">Por publicar: ${escapeHtml(r.piezasPendientes.join(', ') || 'Revisar estado')}</span>
+              </div>
+              <span class="badge badge--proceso">Por publicar</span>
+            </button>
+          </li>`
+        )
+        .join('')
+    : '<p class="dash-empty-note">Sin material pendiente por publicar en redes.</p>';
+
+  const pendingProgsHtml = alerts.pendingPrograms.length
+    ? alerts.pendingPrograms
         .map(
           (p) => `
           <li>
@@ -18,72 +87,96 @@ function renderTasksPanel(tasks) {
         .join('')
     : '<p class="dash-empty-note">Sin programas en proceso o pendientes.</p>';
 
-  const missingAdsHtml = tasks.missingAds.length
-    ? tasks.missingAds
-        .map(
-          (item) => `
-          <li>
-            <button type="button" class="dash-list-item dash-list-item-clickable" data-dash-program-id="${escapeHtml(item.id)}">
-              <div>
-                <span class="dash-item-title">${escapeHtml(item.nombre)}</span>
-                <span class="dash-item-sub">Falta: ${escapeHtml(item.faltantes.join(', '))}</span>
-              </div>
-              <span class="badge badge--proceso">${item.faltantes.length}/3</span>
-            </button>
-          </li>`
-        )
-        .join('')
-    : '<p class="dash-empty-note">Todas las campañas están listas.</p>';
+  const hygieneItems = [];
+  if (alerts.sinPortadaCount > 0) {
+    hygieneItems.push(`
+      <li>
+        <button type="button" class="dash-list-item dash-list-item-clickable" data-dash-nav="programas">
+          <div>
+            <span class="dash-item-title">${alerts.sinPortadaCount} programa(s) Al aire sin portada</span>
+            <span class="dash-item-sub">Sube una imagen o URL en Programas</span>
+          </div>
+          <span class="dash-alert-badge">Portada</span>
+        </button>
+      </li>`);
+  }
+  if (alerts.sinCategoriaCount > 0) {
+    hygieneItems.push(`
+      <li>
+        <button type="button" class="dash-list-item dash-list-item-clickable" data-dash-nav="programas">
+          <div>
+            <span class="dash-item-title">${alerts.sinCategoriaCount} programa(s) Al aire sin categoría</span>
+            <span class="dash-item-sub">Asigna una categoría válida en Programas</span>
+          </div>
+          <span class="dash-alert-badge">Categoría</span>
+        </button>
+      </li>`);
+  }
+  for (const rot of alerts.rotativosPorVencer) {
+    hygieneItems.push(`
+      <li>
+        <button type="button" class="dash-list-item dash-list-item-clickable" data-dash-program-id="${escapeHtml(rot.ID_Programa)}">
+          <div>
+            <span class="dash-item-title">${escapeHtml(rot.Nombre_Programa)}</span>
+            <span class="dash-item-sub">Rotativo · Vence ${escapeHtml(formatDateShort(rot.Fecha_Limite))}</span>
+          </div>
+          <span class="dash-alert-badge ${rot.daysLeft <= 2 ? 'dash-alert-urgent' : ''}">${escapeHtml(rot.badgeText)}</span>
+        </button>
+      </li>`);
+  }
+  const hygieneHtml = hygieneItems.length
+    ? hygieneItems.join('')
+    : '<p class="dash-empty-note">Catálogo al día y sin rotativos próximos a vencer.</p>';
 
-  const obsHtml = tasks.observations.length
-    ? tasks.observations
-        .map(
-          (o) => `
-          <li class="dash-list-item">
-            <div>
-              <span class="dash-item-title">${escapeHtml(o.Nombre_Programa)}</span>
-              <span class="dash-item-sub">${escapeHtml(o.Observaciones_Motivo)}</span>
-            </div>
-          </li>`
-        )
-        .join('')
-    : '<p class="dash-empty-note">Sin observaciones recientes.</p>';
+  const totalAlertsCount =
+    (alerts.weekCollisions > 0 ? 1 : 0) +
+    alerts.redesPorPublicar.length +
+    alerts.pendingPrograms.length +
+    hygieneItems.length;
 
   return `
     <article class="dash-card">
       <div class="dash-card-header">
-        <h2 class="dash-card-title">Tareas / Pendientes</h2>
-        <span class="dash-card-subtitle">${tasks.pendingPrograms.length + tasks.missingAds.length} ítems</span>
+        <h2 class="dash-card-title">Centro de Alertas y Tareas</h2>
+        <span class="dash-card-subtitle">${totalAlertsCount} ítems</span>
       </div>
 
       <section class="dash-task-section">
         <div class="dash-task-heading">
+          <span>Choques de horario (Al aire)</span>
+          <span>${alerts.weekCollisions}</span>
+        </div>
+        ${collisionHtml}
+      </section>
+
+      <section class="dash-task-section">
+        <div class="dash-task-heading">
+          <span>Material en Control de Redes</span>
+          <span>${alerts.redesPorPublicarTotal} por publicar · ${alerts.redesEnProcesoCount} en proceso</span>
+        </div>
+        <ul class="dash-list">${redesPorPublicarHtml}</ul>
+      </section>
+
+      <section class="dash-task-section">
+        <div class="dash-task-heading">
           <span>Programas por activar</span>
-          <span>${tasks.pendingPrograms.length}</span>
+          <span>${alerts.pendingProgramsTotal}</span>
         </div>
-        <ul class="dash-list">${pendingHtml}</ul>
+        <ul class="dash-list">${pendingProgsHtml}</ul>
       </section>
 
       <section class="dash-task-section">
         <div class="dash-task-heading">
-          <span>Piezas publicitarias faltantes</span>
-          <span>${tasks.missingAds.length}</span>
+          <span>Higiene del catálogo y Rotativos</span>
+          <span>${hygieneItems.length}</span>
         </div>
-        <ul class="dash-list">${missingAdsHtml}</ul>
-      </section>
-
-      <section class="dash-task-section">
-        <div class="dash-task-heading">
-          <span>Observaciones recientes</span>
-          <span>${tasks.observations.length}</span>
-        </div>
-        <ul class="dash-list">${obsHtml}</ul>
+        <ul class="dash-list">${hygieneHtml}</ul>
       </section>
     </article>
   `;
 }
 
-function renderStatsSvgChart(stats) {
+function dashRenderStatsSvgChart(stats) {
   const rows = stats.byCareer.slice(0, 6);
   const maxVal = Math.max(1, ...rows.map((r) => Math.max(r.talentos, r.programas)));
   const width = 520;
@@ -147,7 +240,7 @@ function renderStatsSvgChart(stats) {
   `;
 }
 
-function renderDonutSvgChart(donut) {
+function dashRenderDonutSvgChart(donut) {
   const total = donut.items.reduce((acc, item) => acc + item.count, 0);
   const radius = 48;
   const circumference = 2 * Math.PI * radius;
@@ -184,6 +277,7 @@ function renderDonutSvgChart(donut) {
         <h2 class="dash-card-title">Distribución</h2>
         <div class="dash-mode-toggle" role="group" aria-label="Modo de gráfica circular">
           <button type="button" class="dash-mode-btn ${donut.mode === 'estatus' ? 'is-active' : ''}" data-dash-donut-mode="estatus">Estatus</button>
+          <button type="button" class="dash-mode-btn ${donut.mode === 'tipo' ? 'is-active' : ''}" data-dash-donut-mode="tipo">Tipo</button>
           <button type="button" class="dash-mode-btn ${donut.mode === 'categoria' ? 'is-active' : ''}" data-dash-donut-mode="categoria">Categoría</button>
         </div>
       </div>
@@ -199,34 +293,7 @@ function renderDonutSvgChart(donut) {
   `;
 }
 
-function renderKpiRow(kpis) {
-  return `
-    <section class="dash-kpis-row" aria-label="Indicadores clave">
-      <article class="dash-kpi-card dash-kpi-aire">
-        <span class="dash-kpi-label">Al aire</span>
-        <strong class="dash-kpi-value">${kpis.alAire}</strong>
-        <span class="dash-kpi-meta">Programas activos en parrilla</span>
-      </article>
-      <article class="dash-kpi-card dash-kpi-talentos">
-        <span class="dash-kpi-label">Total Talentos</span>
-        <strong class="dash-kpi-value">${kpis.totalTalentos}</strong>
-        <span class="dash-kpi-meta">Locutores e invitados</span>
-      </article>
-      <article class="dash-kpi-card dash-kpi-emisiones">
-        <span class="dash-kpi-label">Emisiones semanales</span>
-        <strong class="dash-kpi-value">${kpis.emisionesSemanales}</strong>
-        <span class="dash-kpi-meta">Bloques horarios asignados</span>
-      </article>
-      <article class="dash-kpi-card dash-kpi-pendientes">
-        <span class="dash-kpi-label">En proceso / Pendientes</span>
-        <strong class="dash-kpi-value">${kpis.enProcesoPendientes}</strong>
-        <span class="dash-kpi-meta">Requieren seguimiento</span>
-      </article>
-    </section>
-  `;
-}
-
-function renderBreakdownBlock(breakdown) {
+function dashRenderBreakdownBlock(breakdown) {
   const maxTal = Math.max(1, ...breakdown.careers.map((c) => c.talentos));
   const careersHtml = breakdown.careers.length
     ? breakdown.careers
@@ -251,7 +318,7 @@ function renderBreakdownBlock(breakdown) {
     ? breakdown.types
         .map(
           (t) =>
-            `<span class="dash-type-chip"><strong>${t.count}</strong> · ${escapeHtml(t.tipo)}</span>`
+            `<span class="dash-type-chip" style="border-left:3px solid ${escapeHtml(t.color)};"><strong>${t.count}</strong> · ${escapeHtml(t.tipo)}</span>`
         )
         .join('')
     : '<p class="dash-empty-note">Sin tipos de programa.</p>';
@@ -273,86 +340,70 @@ function renderBreakdownBlock(breakdown) {
   `;
 }
 
-function renderScheduleSummary(scheduleSummary) {
+function dashRenderTodaySchedule(scheduleSummary) {
   const todayHtml = scheduleSummary.todayBlocks.length
     ? scheduleSummary.todayBlocks
-        .map(
-          (b) => `
-          <li>
-            <button type="button" class="dash-list-item dash-list-item-clickable" data-dash-program-id="${escapeHtml(b.ID_Programa)}">
-              <div>
-                <span class="dash-item-title">${escapeHtml(b.programaNombre)}</span>
-                <span class="dash-item-sub">${escapeHtml(b.Hora_Emision)}</span>
-              </div>
-              <span class="badge ${getStatusBadgeClass(b.estatus)}">${escapeHtml(b.estatus)}</span>
-            </button>
-          </li>`
-        )
+        .map((b) => {
+          const stateCls = b.isLiveNow ? 'is-live-now' : b.isNextUp ? 'is-next-up' : '';
+          const stateBadge = b.isLiveNow
+            ? '<span class="badge badge--aire">En emisión</span>'
+            : b.isNextUp
+              ? '<span class="badge badge--proceso">Próximo</span>'
+              : '';
+          return `
+            <li>
+              <button type="button" class="dash-list-item dash-list-item-clickable ${stateCls}" data-dash-program-id="${escapeHtml(b.ID_Programa)}">
+                <div>
+                  <span class="dash-item-title">${escapeHtml(b.Hora_Emision)} · ${escapeHtml(b.programaNombre)}</span>
+                  <span class="dash-item-sub">${escapeHtml(b.locutorText)}</span>
+                </div>
+                <div style="display:flex; align-items:center; gap:var(--space-1); flex-wrap:wrap; justify-content:flex-end;">
+                  ${stateBadge}
+                  ${
+                    b.tipo
+                      ? `<span class="badge" style="color:${escapeHtml(b.color)}; border:1px solid ${escapeHtml(b.color)}; background:transparent;">${escapeHtml(b.tipo)}</span>`
+                      : ''
+                  }
+                </div>
+              </button>
+            </li>`;
+        })
         .join('')
-    : `<p class="dash-empty-note">No hay emisiones pautadas para ${escapeHtml(scheduleSummary.todayName)}.</p>`;
-
-  const alertsHtml = scheduleSummary.specialAlerts.length
-    ? scheduleSummary.specialAlerts
-        .map(
-          (a) => `
-          <li>
-            <button type="button" class="dash-list-item dash-list-item-clickable" data-dash-program-id="${escapeHtml(a.ID_Programa)}">
-              <div>
-                <span class="dash-item-title">${escapeHtml(a.Nombre_Programa)}</span>
-                <span class="dash-item-sub">Límite: ${escapeHtml(formatDateShort(a.Fecha_Limite))}</span>
-              </div>
-              <span class="dash-alert-badge ${a.daysLeft <= 3 ? 'dash-alert-urgent' : ''}">
-                ${escapeHtml(a.badgeText)}
-              </span>
-            </button>
-          </li>`
-        )
-        .join('')
-    : '<p class="dash-empty-note">Sin alertas próximas en Programación Especial.</p>';
+    : `<p class="dash-empty-note">No hay emisiones Al aire pautadas para ${escapeHtml(scheduleSummary.todayName)}.</p>`;
 
   return `
     <article class="dash-card">
       <div class="dash-card-header">
-        <h2 class="dash-card-title">Horario Resumen</h2>
-        <span class="dash-card-subtitle">Hoy: ${escapeHtml(scheduleSummary.todayName)}</span>
+        <div>
+          <h2 class="dash-card-title">Parrilla de Hoy (${escapeHtml(scheduleSummary.todayName)})</h2>
+          <span class="dash-card-subtitle">${scheduleSummary.todayBlocks.length} emisión(es) activas</span>
+        </div>
+        <button type="button" class="btn btn-secondary btn-sm" data-dash-nav="horarios">Ver calendario</button>
       </div>
 
-      <section class="dash-task-section">
-        <div class="dash-task-heading">
-          <span>Emisiones de hoy</span>
-          <span>${scheduleSummary.todayBlocks.length}</span>
-        </div>
-        <ul class="dash-list">${todayHtml}</ul>
-      </section>
-
-      <section class="dash-task-section">
-        <div class="dash-task-heading">
-          <span>Alertas Programación Especial</span>
-          <span>${scheduleSummary.specialAlerts.length}</span>
-        </div>
-        <ul class="dash-list">${alertsHtml}</ul>
-      </section>
+      <ul class="dash-list">${todayHtml}</ul>
     </article>
   `;
 }
 
 export function renderDashboardView(vm) {
   return `
-    <section class="dashboard-layout">
+    <div class="dashboard-layout">
       <aside class="dashboard-left-col">
-        ${renderTasksPanel(vm.tasks)}
+        ${dashRenderAlertsPanel(vm.alerts)}
       </aside>
-      <div class="dashboard-main-col">
+      <section class="dashboard-main-col">
+        ${dashRenderKpiRow(vm.kpis)}
+        ${dashRenderQuickBar()}
         <div class="dash-charts-row">
-          ${renderStatsSvgChart(vm.stats)}
-          ${renderDonutSvgChart(vm.donut)}
+          ${dashRenderStatsSvgChart(vm.stats)}
+          ${dashRenderDonutSvgChart(vm.donut)}
         </div>
-        ${renderKpiRow(vm.kpis)}
         <div class="dash-bottom-row">
-          ${renderBreakdownBlock(vm.breakdown)}
-          ${renderScheduleSummary(vm.scheduleSummary)}
+          ${dashRenderTodaySchedule(vm.scheduleSummary)}
+          ${dashRenderBreakdownBlock(vm.breakdown)}
         </div>
-      </div>
-    </section>
+      </section>
+    </div>
   `;
 }
