@@ -178,9 +178,22 @@ export function validateHorario(record, existingHorarios = []) {
   };
 }
 
-export function findScheduleCollisions(horarios = []) {
+export function findScheduleCollisions(horarios = [], programas = null) {
+  let activeProgramIds = null;
+  if (Array.isArray(programas)) {
+    activeProgramIds = new Set(
+      programas
+        .filter((p) => normalizeTextKey(p?.Estatus) === 'al aire')
+        .map((p) => String(p?.ID_Programa || '').trim())
+        .filter(Boolean)
+    );
+  }
+
   const buckets = new Map();
   for (const row of horarios) {
+    if (activeProgramIds && !activeProgramIds.has(String(row?.ID_Programa || '').trim())) {
+      continue;
+    }
     const diaNorm = normalizeTextKey(row?.Dia_Semana);
     const mins = timeToMinutes(row?.Hora_Emision);
     if (!diaNorm || mins === null) continue;

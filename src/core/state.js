@@ -188,7 +188,7 @@ export function selectHorariosConChoques(state = currentState) {
   const data = state?.data || state || {};
   const horarios = data.HORARIOS || [];
   const programas = data.PROGRAMAS || [];
-  const collided = findScheduleCollisions(horarios);
+  const collided = findScheduleCollisions(horarios, programas);
   const progMap = new Map(programas.map((p) => [p.ID_Programa, p]));
 
   return horarios

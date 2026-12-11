@@ -1,13 +1,54 @@
-import { escapeHtml, getStatusBadgeClass, TIPOS_TALENTO } from '../../core/formatters.js';
+import {
+  escapeHtml,
+  getProgramVisualMeta,
+  getStatusBadgeClass,
+  resolveCoverUrl,
+  TIPOS_TALENTO,
+} from '../../core/formatters.js';
+
+const TALENTOS_FALLBACK_COVER_URI = resolveCoverUrl('');
+
+export function normalizeWhatsAppDigits(telefono) {
+  const digits = String(telefono || '').replace(/\D/g, '');
+  if (!digits || /^0+$/.test(digits) || digits.length < 10) return '';
+  if (digits.length === 11 && digits.startsWith('0')) {
+    return `58${digits.slice(1)}`;
+  }
+  if (digits.length === 10 && digits.startsWith('4')) {
+    return `58${digits}`;
+  }
+  return digits;
+}
+
+export function buildWhatsAppUrl(telefono, nombre = '') {
+  const digits = normalizeWhatsAppDigits(telefono);
+  if (!digits) return '';
+  const cleanName = String(nombre || '').trim();
+  const message = `Hola ${cleanName}, te escribimos desde el equipo de Unimar Radio Global.`;
+  return `https://wa.me/${digits}?text=${encodeURIComponent(message)}`;
+}
+
+export function buildGmailComposeUrl(correo) {
+  const clean = String(correo || '').trim();
+  if (!clean || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clean)) return '';
+  return `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(clean)}&su=${encodeURIComponent('Unimar Radio Global')}`;
+}
+
+export function buildTelHref(telefono) {
+  const digits = normalizeWhatsAppDigits(telefono);
+  if (!digits) return '';
+  return `tel:+${digits}`;
+}
 
 function renderGroupItems(talentos, selectedId) {
   return talentos
     .map((tal) => {
       const selected = tal.ID_Talento === selectedId ? 'is-selected' : '';
-      const mailIcon = tal.Correo_Electronico
+      const hasEmail = Boolean(String(tal.Correo_Electronico || '').trim());
+      const mailIcon = hasEmail
         ? '<span title="Tiene correo registrado" aria-label="Con correo" style="font-size:0.8rem;">✉</span>'
         : '';
-      const sub = tal.Carrera || tal.Tipo_Talento;
+      const sub = tal.Carrera || tal.Tipo_Talento || 'Sin clasificar';
       return `
         <li>
           <button type="button" class="talento-list-item ${selected}" data-select-talento="${escapeHtml(tal.ID_Talento)}">
@@ -24,19 +65,25 @@ function renderGroupItems(talentos, selectedId) {
 }
 
 function renderMasterList(talentos, uiState) {
-  const groupsHtml = TIPOS_TALENTO.map((tipo) => {
-    const items = talentos.filter((t) => t.Tipo_Talento === tipo);
-    if (items.length === 0) return '';
-    return `
-      <section>
-        <div class="talento-group-header">
-          <span>${escapeHtml(tipo)}</span>
-          <span class="badge badge--info">${items.length}</span>
-        </div>
-        <ul>${renderGroupItems(items, uiState.selectedId)}</ul>
-      </section>
-    `;
-  }).join('');
+  const groups = [...TIPOS_TALENTO, 'Sin clasificar'];
+  const groupsHtml = groups
+    .map((tipo) => {
+      const items =
+        tipo === 'Sin clasificar'
+          ? talentos.filter((t) => !TIPOS_TALENTO.includes(String(t.Tipo_Talento || '').trim()))
+          : talentos.filter((t) => String(t.Tipo_Talento || '').trim() === tipo);
+      if (items.length === 0) return '';
+      return `
+        <section>
+          <div class="talento-group-header">
+            <span>${escapeHtml(tipo)}</span>
+            <span class="badge badge--info">${items.length}</span>
+          </div>
+          <ul>${renderGroupItems(items, uiState.selectedId)}</ul>
+        </section>
+      `;
+    })
+    .join('');
 
   return `
     <aside class="card talentos-master">
@@ -52,36 +99,67 @@ function renderMasterList(talentos, uiState) {
   `;
 }
 
-function renderAcademicDetails(talento) {
-  if (talento.Tipo_Talento === 'Invitado') {
-    return `
-      <div>
-        <span class="talento-meta-label">Perfil</span>
-        <span class="talento-meta-value">Invitado externo (sin adscripción académica)</span>
-      </div>
-    `;
-  }
+function renderMetaField(label, valueHtml) {
   return `
     <div>
-      <span class="talento-meta-label">Decanato</span>
-      <span class="talento-meta-value">${escapeHtml(talento.Decanato || '—')}</span>
+      <span class="talento-meta-label">${escapeHtml(label)}</span>
+      <span class="talento-meta-value">${valueHtml}</span>
     </div>
-    <div>
-      <span class="talento-meta-label">Carrera</span>
-      <span class="talento-meta-value">${escapeHtml(talento.Carrera || '—')}</span>
-    </div>
-    ${
-      talento.Tipo_Talento === 'Profesor'
-        ? `<div>
-            <span class="talento-meta-label">Área / Grado</span>
-            <span class="talento-meta-value">${escapeHtml(talento.Area_Grado || '—')}</span>
-          </div>`
-        : ''
-    }
   `;
 }
 
-function renderDetailPanel(talento, totalCount) {
+function renderRoleSpecificFields(talento) {
+  const tipo = String(talento.Tipo_Talento || '').trim();
+  const fields = [];
+  const decanato = String(talento.Decanato || '').trim();
+  const carrera = String(talento.Carrera || '').trim();
+  const areaGrado = String(talento.Area_Grado || '').trim();
+
+  if (tipo === 'Estudiante') {
+    if (decanato) fields.push(renderMetaField('Decanato', escapeHtml(decanato)));
+    if (carrera) fields.push(renderMetaField('Carrera', escapeHtml(carrera)));
+  } else if (tipo === 'Profesor') {
+    if (decanato) fields.push(renderMetaField('Decanato', escapeHtml(decanato)));
+    if (carrera) fields.push(renderMetaField('Carrera', escapeHtml(carrera)));
+    if (areaGrado) fields.push(renderMetaField('Área / Grado', escapeHtml(areaGrado)));
+  } else if (tipo === 'Invitado') {
+    if (areaGrado) fields.push(renderMetaField('Área / Grado', escapeHtml(areaGrado)));
+  } else {
+    if (decanato) fields.push(renderMetaField('Decanato', escapeHtml(decanato)));
+    if (carrera) fields.push(renderMetaField('Carrera', escapeHtml(carrera)));
+    if (areaGrado) fields.push(renderMetaField('Área / Grado', escapeHtml(areaGrado)));
+  }
+  return fields.join('');
+}
+
+function renderContactActions(talento) {
+  const waUrl = buildWhatsAppUrl(talento.Telefono, talento.Nombre_Completo);
+  const gmailUrl = buildGmailComposeUrl(talento.Correo_Electronico);
+  const telHref = buildTelHref(talento.Telefono);
+
+  const buttons = [];
+  if (waUrl) {
+    buttons.push(
+      `<a class="btn btn-sm talento-btn-whatsapp" href="${escapeHtml(waUrl)}" target="_blank" rel="noopener noreferrer">WhatsApp</a>`
+    );
+  }
+  if (gmailUrl) {
+    buttons.push(
+      `<a class="btn btn-sm talento-btn-gmail" href="${escapeHtml(gmailUrl)}" target="_blank" rel="noopener noreferrer">Gmail</a>`
+    );
+  }
+  if (telHref) {
+    buttons.push(
+      `<a class="btn btn-secondary btn-sm" href="${escapeHtml(telHref)}">Llamar</a>`
+    );
+  }
+
+  return buttons.length > 0
+    ? `<div class="talento-contact-actions">${buttons.join('')}</div>`
+    : '';
+}
+
+function renderDetailPanel(talento, totalCount, tiposPrograma = []) {
   if (!talento) {
     return `
       <section class="empty-state">
@@ -95,23 +173,62 @@ function renderDetailPanel(talento, totalCount) {
     talento.programasAsignados.length > 0
       ? `<div class="talento-prog-grid">
           ${talento.programasAsignados
-            .map(
-              (prog) => `
-              <button type="button" class="talento-prog-card hover-lift" data-goto-prog="${escapeHtml(prog.ID_Programa)}">
-                <strong style="font-size:var(--text-sm);">${escapeHtml(prog.Nombre_Programa)}</strong>
-                <span class="badge ${getStatusBadgeClass(prog.Estatus)}"><span class="badge-dot"></span>${escapeHtml(prog.Estatus)}</span>
-              </button>
-            `
-            )
+            .map((prog) => {
+              const coverSrc = resolveCoverUrl(prog);
+              const meta = getProgramVisualMeta(prog, tiposPrograma);
+              return `
+                <button type="button" class="talento-prog-card hover-lift" data-goto-prog="${escapeHtml(prog.ID_Programa)}">
+                  <div class="talento-prog-thumb">
+                    <img src="${escapeHtml(coverSrc)}" alt="Portada de ${escapeHtml(prog.Nombre_Programa)}" loading="lazy" onerror="this.onerror=null;this.src='${TALENTOS_FALLBACK_COVER_URI}'" />
+                  </div>
+                  <div class="talento-prog-info">
+                    <strong style="font-size:var(--text-sm);">${escapeHtml(prog.Nombre_Programa)}</strong>
+                    <div class="talento-prog-badges">
+                      <span class="badge ${getStatusBadgeClass(prog.Estatus)}"><span class="badge-dot"></span>${escapeHtml(prog.Estatus)}</span>
+                      ${
+                        meta.tipo
+                          ? `<span class="badge talento-type-dot-badge" style="--type-color:${escapeHtml(meta.color)};"><span class="badge-dot" style="background:${escapeHtml(meta.color)};"></span>${escapeHtml(meta.tipo)}</span>`
+                          : ''
+                      }
+                    </div>
+                  </div>
+                </button>
+              `;
+            })
             .join('')}
         </div>`
       : '<p class="form-hint" style="margin-top:0.5rem;">Sin programas asignados actualmente.</p>';
+
+  const telText = String(talento.Telefono || '').trim();
+  const telHref = buildTelHref(telText);
+  const emailText = String(talento.Correo_Electronico || '').trim();
+  const tipoLabel = String(talento.Tipo_Talento || '').trim() || 'Sin clasificar';
+
+  const metaItems = [];
+  if (telText) {
+    metaItems.push(
+      renderMetaField(
+        'Teléfono',
+        telHref ? `<a href="${escapeHtml(telHref)}">${escapeHtml(telText)}</a>` : escapeHtml(telText)
+      )
+    );
+  }
+  if (emailText) {
+    metaItems.push(
+      renderMetaField(
+        'Correo Electrónico',
+        `<a href="mailto:${escapeHtml(emailText)}">${escapeHtml(emailText)}</a>`
+      )
+    );
+  }
+  const roleHtml = renderRoleSpecificFields(talento);
+  if (roleHtml) metaItems.push(roleHtml);
 
   return `
     <section class="card">
       <div class="talento-detail-header">
         <div>
-          <span class="badge badge--info">${escapeHtml(talento.Tipo_Talento)} · ${escapeHtml(talento.ID_Talento)}</span>
+          <span class="badge badge--info">${escapeHtml(tipoLabel)} · ${escapeHtml(talento.ID_Talento)}</span>
           <h2 style="font-size:var(--text-xl); margin-top:var(--space-2);">${escapeHtml(talento.Nombre_Completo)}</h2>
         </div>
         <div style="display:flex; gap:var(--space-2); flex-wrap:wrap;">
@@ -122,21 +239,9 @@ function renderDetailPanel(talento, totalCount) {
         </div>
       </div>
 
-      <div class="talento-meta-grid">
-        <div>
-          <span class="talento-meta-label">Teléfono</span>
-          <span class="talento-meta-value">
-            ${talento.Telefono ? `<a href="tel:${escapeHtml(talento.Telefono)}">${escapeHtml(talento.Telefono)}</a>` : '—'}
-          </span>
-        </div>
-        <div>
-          <span class="talento-meta-label">Correo Electrónico</span>
-          <span class="talento-meta-value">
-            ${talento.Correo_Electronico ? `<a href="mailto:${escapeHtml(talento.Correo_Electronico)}">${escapeHtml(talento.Correo_Electronico)}</a>` : '—'}
-          </span>
-        </div>
-        ${renderAcademicDetails(talento)}
-      </div>
+      ${renderContactActions(talento)}
+
+      ${metaItems.length > 0 ? `<div class="talento-meta-grid">${metaItems.join('')}</div>` : ''}
 
       <div style="padding-top:var(--space-4); border-top:1px solid var(--color-border-default);">
         <h3 style="font-size:var(--text-sm); font-weight:700;">Programas Asignados (${talento.programasAsignados.length})</h3>
@@ -146,12 +251,12 @@ function renderDetailPanel(talento, totalCount) {
   `;
 }
 
-export function renderTalentosView(container, talentos, uiState) {
+export function renderTalentosView(container, talentos, uiState, tiposPrograma = []) {
   const selected = talentos.find((t) => t.ID_Talento === uiState.selectedId) || talentos[0] || null;
   container.innerHTML = `
     <div class="talentos-layout">
       ${renderMasterList(talentos, { ...uiState, selectedId: selected?.ID_Talento || null })}
-      <div>${renderDetailPanel(selected, talentos.length)}</div>
+      <div>${renderDetailPanel(selected, talentos.length, tiposPrograma)}</div>
     </div>
   `;
   return selected;

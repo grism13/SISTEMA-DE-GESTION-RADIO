@@ -1,6 +1,7 @@
 import { deleteRecord, saveRecord } from '../../core/api.js';
 import { escapeHtml, generateNextId } from '../../core/formatters.js';
 import { dispatch, getState } from '../../core/state.js';
+import { validateTipoPrograma } from '../../core/validators.js';
 import { openModal } from '../../components/modal/modal.view.js';
 import { showToast } from '../../components/toast/toast.view.js';
 import { renderConfiguracionView } from './configuracion.view.js';
@@ -8,6 +9,8 @@ import { renderConfiguracionView } from './configuracion.view.js';
 function openTipoModal(existing = null, onDone) {
   const isEdit = Boolean(existing?.ID_Tipo);
   const currentActivo = existing ? String(existing.Activo || 'SI').toUpperCase() !== 'NO' : true;
+  const rawColor = String(existing?.Color || '').trim();
+  const initialColor = /^#[0-9A-Fa-f]{6}$/.test(rawColor) ? rawColor.toUpperCase() : '#208CE0';
 
   openModal({
     title: isEdit ? `Editar Tipo (${existing.ID_Tipo})` : 'Nuevo Tipo de Programa',
@@ -16,6 +19,13 @@ function openTipoModal(existing = null, onDone) {
         <div class="form-field">
           <label class="form-label" for="tipo-nombre">Nombre del Tipo *</label>
           <input id="tipo-nombre" class="input" type="text" required placeholder="Ej. Informativo, Cultural, Deportivo" value="${escapeHtml(existing?.Nombre_Tipo || '')}" />
+        </div>
+        <div class="form-field">
+          <label class="form-label" for="tipo-color-hex">Color del Tipo *</label>
+          <div class="tipo-color-input-row">
+            <input id="tipo-color-picker" type="color" class="tipo-color-picker" value="${escapeHtml(initialColor)}" aria-label="Selector de color" />
+            <input id="tipo-color-hex" class="input" type="text" maxlength="7" placeholder="#208CE0" value="${escapeHtml(initialColor)}" />
+          </div>
         </div>
         <div class="form-field">
           <label class="form-label" for="tipo-activo">Estado</label>
@@ -34,24 +44,39 @@ function openTipoModal(existing = null, onDone) {
     onMount: (panel, close) => {
       const form = panel.querySelector('#tipo-form');
       const errEl = panel.querySelector('#tipo-err');
+      const pickerEl = panel.querySelector('#tipo-color-picker');
+      const hexEl = panel.querySelector('#tipo-color-hex');
       panel.querySelector('[data-modal-close]')?.addEventListener('click', close);
+
+      pickerEl?.addEventListener('input', () => {
+        hexEl.value = pickerEl.value.toUpperCase();
+      });
+      hexEl?.addEventListener('input', () => {
+        const val = hexEl.value.trim();
+        if (/^#[0-9A-Fa-f]{6}$/.test(val)) {
+          pickerEl.value = val;
+        }
+      });
 
       form.addEventListener('submit', async (event) => {
         event.preventDefault();
         const nombre = panel.querySelector('#tipo-nombre').value.trim();
-        if (!nombre) {
-          errEl.textContent = 'El nombre del tipo es obligatorio.';
-          errEl.hidden = false;
-          return;
-        }
+        const color = hexEl.value.trim().toUpperCase();
         const record = {
           ID_Tipo: existing?.ID_Tipo || generateNextId('TIPO', getState().data.CONFIG_TIPOS_PROGRAMA, 'ID_Tipo'),
           Nombre_Tipo: nombre,
+          Color: color,
           Activo: panel.querySelector('#tipo-activo').value,
         };
+        const check = validateTipoPrograma(record);
+        if (!check.valid) {
+          errEl.textContent = Object.values(check.errors)[0];
+          errEl.hidden = false;
+          return;
+        }
         try {
           const saved = await saveRecord('CONFIG_TIPOS_PROGRAMA', record);
-          const finalRec = saved?.ID_Tipo ? saved : record;
+          const finalRec = saved?.ID_Tipo ? { ...record, ...saved } : record;
           dispatch({ type: 'UPSERT_RECORD', entity: 'CONFIG_TIPOS_PROGRAMA', record: finalRec, idField: 'ID_Tipo' });
           showToast({ message: 'Tipo de programa guardado.', type: 'success' });
           close();

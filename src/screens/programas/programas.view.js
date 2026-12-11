@@ -1,53 +1,53 @@
 import {
-  CATEGORIAS_PROGRAMA,
+  DIAS_SEMANA,
   ESTATUS_PROGRAMA,
   escapeHtml,
   formatDateShort,
+  getProgramVisualMeta,
   getStatusBadgeClass,
+  normalizeTextKey,
+  resolveCoverUrl,
+  timeToMinutes,
 } from '../../core/formatters.js';
 
-export const FALLBACK_COVER_URI =
-  'data:image/svg+xml;utf8,' +
-  encodeURIComponent(
-    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 180" fill="none"><rect width="320" height="180" fill="#E2E8F0"/><circle cx="160" cy="78" r="24" fill="#CBD5E1"/><circle cx="160" cy="78" r="4" fill="#64748B"/><text x="160" y="128" text-anchor="middle" fill="#64748B" font-family="sans-serif" font-size="13" font-weight="600">Sin portada</text></svg>'
-  );
+export const FALLBACK_COVER_URI = resolveCoverUrl('');
 
-function getCampaignBadgeClass(val) {
-  if (val === 'Publicado') return 'badge--aire';
-  if (val === 'En proceso') return 'badge--proceso';
-  return 'badge--pendiente';
+const PROGRAMAS_DAY_ORDER_MAP = new Map(
+  DIAS_SEMANA.map((dia, index) => [normalizeTextKey(dia), index])
+);
+
+function renderTipoChip(prog, tiposPrograma) {
+  const meta = getProgramVisualMeta(prog, tiposPrograma);
+  if (!meta.tipo) return '';
+  return `<span class="badge programa-type-chip" style="--type-color:${escapeHtml(meta.color)};"><span class="badge-dot" style="background:${escapeHtml(meta.color)};"></span>${escapeHtml(meta.tipo)}</span>`;
 }
 
-function renderCard(prog) {
-  const coverSrc = prog.Imagen_Portada || FALLBACK_COVER_URI;
-  const locutoresText = prog.locutores.length
-    ? prog.locutores.map((l) => l.Nombre_Completo).join(', ')
+function renderProgramaCard(prog, tiposPrograma = []) {
+  const coverSrc = resolveCoverUrl(prog);
+  const locutores = Array.isArray(prog.locutores) ? prog.locutores : [];
+  const horarios = Array.isArray(prog.horarios) ? prog.horarios : [];
+  const locutoresText = locutores.length
+    ? locutores.map((l) => l.Nombre_Completo).filter(Boolean).join(', ')
     : 'Sin locutores asignados';
 
   return `
     <article class="card programa-card hover-lift" data-open-prog="${escapeHtml(prog.ID_Programa)}">
       <div class="programa-cover">
-        <img src="${escapeHtml(coverSrc)}" alt="Portada de ${escapeHtml(prog.Nombre_Programa)}" loading="lazy" onerror="this.src='${FALLBACK_COVER_URI}'" />
+        <img src="${escapeHtml(coverSrc)}" alt="Portada de ${escapeHtml(prog.Nombre_Programa)}" loading="lazy" onerror="this.onerror=null;this.src='${FALLBACK_COVER_URI}'" />
         <span class="badge ${getStatusBadgeClass(prog.Estatus)} programa-cover-badge">
           <span class="badge-dot"></span>${escapeHtml(prog.Estatus)}
         </span>
       </div>
       <div class="programa-card-body">
         <div class="programa-chips">
-          ${prog.Categoria ? `<span class="badge badge--info">${escapeHtml(prog.Categoria)}</span>` : ''}
-          ${prog.Tipo_Programa ? `<span class="badge badge--fuera">${escapeHtml(prog.Tipo_Programa)}</span>` : ''}
+          ${renderTipoChip(prog, tiposPrograma)}
         </div>
         <h3 class="programa-card-title">${escapeHtml(prog.Nombre_Programa)}</h3>
         <p class="programa-card-desc">${escapeHtml(prog.Descripcion || 'Sin descripción registrada.')}</p>
         <p class="form-hint" style="margin-top:auto;"><strong>Locutores:</strong> ${escapeHtml(locutoresText)}</p>
-        <div class="programa-chips">
-          <span class="badge ${getCampaignBadgeClass(prog.Pub_Historia)}">Hist: ${escapeHtml(prog.Pub_Historia || 'Pendiente')}</span>
-          <span class="badge ${getCampaignBadgeClass(prog.Pub_Feed)}">Feed: ${escapeHtml(prog.Pub_Feed || 'Pendiente')}</span>
-          <span class="badge ${getCampaignBadgeClass(prog.Pub_Video_Promo)}">Video: ${escapeHtml(prog.Pub_Video_Promo || 'Pendiente')}</span>
-        </div>
       </div>
       <div class="programa-card-footer" data-no-open>
-        <span class="form-hint">${prog.horarios.length} horario(s)</span>
+        <span class="form-hint">${horarios.length} horario(s)</span>
         <div style="display:flex; gap:var(--space-2);">
           <button type="button" class="btn btn-secondary btn-sm" data-edit-prog="${escapeHtml(prog.ID_Programa)}">Editar</button>
           <button type="button" class="btn btn-danger btn-sm" data-del-prog="${escapeHtml(prog.ID_Programa)}">Eliminar</button>
@@ -57,13 +57,28 @@ function renderCard(prog) {
   `;
 }
 
-export function renderProgramasGridView(container, programas, uiState) {
+export function renderProgramasGridView(container, programas, uiState, tiposPrograma = []) {
   const statusOptions = ESTATUS_PROGRAMA.map(
-    (st) => `<option value="${st}" ${uiState.statusFilter === st ? 'selected' : ''}>${st}</option>`
+    (st) => `<option value="${escapeHtml(st)}" ${uiState.statusFilter === st ? 'selected' : ''}>${escapeHtml(st)}</option>`
   ).join('');
-  const catOptions = CATEGORIAS_PROGRAMA.map(
-    (cat) => `<option value="${cat}" ${uiState.catFilter === cat ? 'selected' : ''}>${cat}</option>`
-  ).join('');
+
+  const tipoMap = new Map();
+  for (const t of tiposPrograma || []) {
+    const nombre = String(t?.Nombre_Tipo || '').trim();
+    if (nombre) tipoMap.set(normalizeTextKey(nombre), nombre);
+  }
+  for (const p of programas || []) {
+    const meta = getProgramVisualMeta(p, tiposPrograma);
+    if (meta.tipo && !tipoMap.has(normalizeTextKey(meta.tipo))) {
+      tipoMap.set(normalizeTextKey(meta.tipo), meta.tipo);
+    }
+  }
+  const tipoOptions = Array.from(tipoMap.values())
+    .map(
+      (tipo) =>
+        `<option value="${escapeHtml(tipo)}" ${normalizeTextKey(uiState.tipoFilter) === normalizeTextKey(tipo) ? 'selected' : ''}>${escapeHtml(tipo)}</option>`
+    )
+    .join('');
 
   container.innerHTML = `
     <div class="programas-toolbar">
@@ -73,9 +88,9 @@ export function renderProgramasGridView(container, programas, uiState) {
           <option value="">Todos los estatus</option>
           ${statusOptions}
         </select>
-        <select id="prog-cat-filter" class="select" aria-label="Filtrar por categoría">
-          <option value="">Todas las categorías</option>
-          ${catOptions}
+        <select id="prog-tipo-filter" class="select" aria-label="Filtrar por tipo de programa">
+          <option value="">Todos los tipos</option>
+          ${tipoOptions}
         </select>
       </div>
       <button type="button" class="btn btn-primary" id="btn-new-programa">+ Nuevo Programa</button>
@@ -83,7 +98,7 @@ export function renderProgramasGridView(container, programas, uiState) {
 
     ${
       programas.length > 0
-        ? `<div class="programas-grid">${programas.map(renderCard).join('')}</div>`
+        ? `<div class="programas-grid">${programas.map((p) => renderProgramaCard(p, tiposPrograma)).join('')}</div>`
         : `<section class="empty-state">
             <h3 class="empty-state-title">Sin programas para mostrar</h3>
             <p class="empty-state-desc">Ajusta los filtros o crea un nuevo programa radial.</p>
@@ -92,23 +107,35 @@ export function renderProgramasGridView(container, programas, uiState) {
   `;
 }
 
-export function renderProgramaDetailView(container, prog, totalCount) {
-  const coverSrc = prog.Imagen_Portada || FALLBACK_COVER_URI;
-  const locutoresHtml = prog.locutores.length
-    ? prog.locutores
+export function renderProgramaDetailView(container, prog, totalCount, tiposPrograma = []) {
+  const coverSrc = resolveCoverUrl(prog);
+  const visualMeta = getProgramVisualMeta(prog, tiposPrograma);
+  const locutores = Array.isArray(prog.locutores) ? prog.locutores : [];
+  const horarios = [...(Array.isArray(prog.horarios) ? prog.horarios : [])].sort((a, b) => {
+    const dayA = PROGRAMAS_DAY_ORDER_MAP.get(normalizeTextKey(a.Dia_Semana)) ?? 99;
+    const dayB = PROGRAMAS_DAY_ORDER_MAP.get(normalizeTextKey(b.Dia_Semana)) ?? 99;
+    if (dayA !== dayB) return dayA - dayB;
+    return (
+      (timeToMinutes(a.Hora_Emision) ?? Number.MAX_SAFE_INTEGER) -
+      (timeToMinutes(b.Hora_Emision) ?? Number.MAX_SAFE_INTEGER)
+    );
+  });
+
+  const locutoresHtml = locutores.length
+    ? locutores
         .map(
           (l) => `
           <button type="button" class="locutor-chip" data-goto-talento="${escapeHtml(l.ID_Talento)}">
             <span>${escapeHtml(l.Nombre_Completo)}</span>
-            <span class="form-hint">(${escapeHtml(l.Tipo_Talento)})</span>
+            ${l.Tipo_Talento ? `<span class="form-hint">(${escapeHtml(l.Tipo_Talento)})</span>` : ''}
           </button>
         `
         )
         .join('')
     : '<p class="form-hint">Sin locutores asignados.</p>';
 
-  const horariosRows = prog.horarios.length
-    ? prog.horarios
+  const horariosRows = horarios.length
+    ? horarios
         .map(
           (h) => `
           <tr>
@@ -120,6 +147,9 @@ export function renderProgramaDetailView(container, prog, totalCount) {
         )
         .join('')
     : '<tr><td colspan="3" class="form-hint">Sin horarios asignados.</td></tr>';
+
+  const showSpecialDates =
+    visualMeta.esEspecial || prog.Categoria === 'Programación Especial';
 
   container.innerHTML = `
     <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:var(--space-3); margin-bottom:var(--space-4);">
@@ -135,13 +165,12 @@ export function renderProgramaDetailView(container, prog, totalCount) {
     <section class="card form-grid">
       <div class="programa-detail-hero">
         <div class="programa-detail-cover">
-          <img src="${escapeHtml(coverSrc)}" alt="Portada de ${escapeHtml(prog.Nombre_Programa)}" onerror="this.src='${FALLBACK_COVER_URI}'" />
+          <img src="${escapeHtml(coverSrc)}" alt="Portada de ${escapeHtml(prog.Nombre_Programa)}" onerror="this.onerror=null;this.src='${FALLBACK_COVER_URI}'" />
         </div>
         <div class="form-grid" style="gap:var(--space-3);">
           <div class="programa-chips">
             <span class="badge ${getStatusBadgeClass(prog.Estatus)}"><span class="badge-dot"></span>${escapeHtml(prog.Estatus)}</span>
-            ${prog.Categoria ? `<span class="badge badge--info">${escapeHtml(prog.Categoria)}</span>` : ''}
-            ${prog.Tipo_Programa ? `<span class="badge badge--fuera">${escapeHtml(prog.Tipo_Programa)}</span>` : ''}
+            ${renderTipoChip(prog, tiposPrograma)}
             <span class="form-hint">${escapeHtml(prog.ID_Programa)}</span>
           </div>
           <h2 style="font-size:var(--text-2xl);">${escapeHtml(prog.Nombre_Programa)}</h2>
@@ -152,15 +181,10 @@ export function renderProgramaDetailView(container, prog, totalCount) {
               : ''
           }
           ${
-            prog.Categoria === 'Programación Especial'
+            showSpecialDates
               ? `<p class="form-hint"><strong>Vigencia Especial:</strong> ${formatDateShort(prog.Fecha_Inicio)} → ${formatDateShort(prog.Fecha_Limite)}</p>`
               : ''
           }
-          <div class="programa-chips">
-            <span class="badge ${getCampaignBadgeClass(prog.Pub_Historia)}">Historia: ${escapeHtml(prog.Pub_Historia || 'Pendiente')}</span>
-            <span class="badge ${getCampaignBadgeClass(prog.Pub_Feed)}">Feed: ${escapeHtml(prog.Pub_Feed || 'Pendiente')}</span>
-            <span class="badge ${getCampaignBadgeClass(prog.Pub_Video_Promo)}">Video Promo: ${escapeHtml(prog.Pub_Video_Promo || 'Pendiente')}</span>
-          </div>
         </div>
       </div>
 
@@ -170,7 +194,7 @@ export function renderProgramaDetailView(container, prog, totalCount) {
       </div>
 
       <div>
-        <h3 style="font-size:var(--text-sm); font-weight:700; margin-bottom:var(--space-2);">Horarios de Emisión</h3>
+        <h3 style="font-size:var(--text-sm); font-weight:700; margin-bottom:var(--space-2);">Definir Horario</h3>
         <div class="table-wrap">
           <table class="table">
             <thead><tr><th>ID</th><th>Día</th><th>Hora</th></tr></thead>

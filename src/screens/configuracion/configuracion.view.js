@@ -5,10 +5,18 @@ function renderTiposCard(tipos) {
     ? tipos
         .map((t) => {
           const isActive = String(t.Activo || 'SI').toUpperCase() !== 'NO' && String(t.Activo).toLowerCase() !== 'false';
+          const rawColor = String(t.Color || '').trim();
+          const color = /^#[0-9A-Fa-f]{6}$/.test(rawColor) ? rawColor : '#64748B';
           return `
             <tr>
               <td><code>${escapeHtml(t.ID_Tipo)}</code></td>
               <td><strong>${escapeHtml(t.Nombre_Tipo)}</strong></td>
+              <td>
+                <span class="tipo-color-pill" style="--pill-color:${escapeHtml(color)};">
+                  <span class="tipo-color-dot" style="background-color:${escapeHtml(color)};"></span>
+                  <code>${escapeHtml(color.toUpperCase())}</code>
+                </span>
+              </td>
               <td>
                 <span class="badge ${isActive ? 'badge--aire' : 'badge--fuera'}">${isActive ? 'Activo' : 'Inactivo'}</span>
               </td>
@@ -20,7 +28,7 @@ function renderTiposCard(tipos) {
           `;
         })
         .join('')
-    : '<tr><td colspan="4" class="form-hint">No hay tipos de programa configurados.</td></tr>';
+    : '<tr><td colspan="5" class="form-hint">No hay tipos de programa configurados.</td></tr>';
 
   return `
     <section class="card">
@@ -33,7 +41,7 @@ function renderTiposCard(tipos) {
       </div>
       <div class="table-wrap">
         <table class="table">
-          <thead><tr><th>ID</th><th>Nombre</th><th>Estado</th><th></th></tr></thead>
+          <thead><tr><th>ID</th><th>Nombre</th><th>Color</th><th>Estado</th><th></th></tr></thead>
           <tbody>${rows}</tbody>
         </table>
       </div>

@@ -1,6 +1,6 @@
 import { deleteRecord } from '../../core/api.js';
 import { navigate } from '../../core/router.js';
-import { dispatch, selectTalentosEnriquecidos } from '../../core/state.js';
+import { dispatch, getState, selectTalentosEnriquecidos } from '../../core/state.js';
 import { openTalentoFormModal } from '../../components/modal/talento-modal.js';
 import { showToast } from '../../components/toast/toast.view.js';
 import { renderTalentosView } from './talentos.view.js';
@@ -21,7 +21,7 @@ function filterTalentos(allTalentos) {
   );
 }
 
-async function handleDeleteTalento(talento) {
+async function handleDeleteTalento(talento, onDeleted) {
   if (talento.programasAsignados.length > 0) {
     const names = talento.programasAsignados.map((p) => p.Nombre_Programa).join(', ');
     showToast({
@@ -39,8 +39,13 @@ async function handleDeleteTalento(talento) {
     dispatch({ type: 'DELETE_RECORD', entity: 'TALENTOS', id: talento.ID_Talento, idField: 'ID_Talento' });
     talentosUiState.selectedId = null;
     showToast({ message: 'Talento eliminado.', type: 'success' });
+    if (typeof onDeleted === 'function') onDeleted();
   } catch (err) {
-    showToast({ message: err.message || 'No se pudo eliminar el talento.', type: 'error' });
+    showToast({
+      message: err.message || 'No se pudo eliminar el talento.',
+      type: 'error',
+      duration: 5000,
+    });
   }
 }
 
@@ -52,15 +57,17 @@ function stepSelection(filtered, currentId, delta) {
 }
 
 export function mountTalentosScreen(container, state, options = {}) {
-  if (options.selectedId) {
-    talentosUiState.selectedId = options.selectedId;
-  } else if (state.selectedId) {
-    talentosUiState.selectedId = state.selectedId;
+  const focusId = options.talentId ?? options.selectedId ?? state?.selectedId;
+  if (focusId) {
+    talentosUiState.selectedId = focusId;
   }
 
   const paint = () => {
-    const filtered = filterTalentos(selectTalentosEnriquecidos());
-    const selected = renderTalentosView(container, filtered, talentosUiState);
+    const currentState = getState();
+    const tiposPrograma =
+      currentState?.data?.CONFIG_TIPOS_PROGRAMA || currentState?.data?.tiposPrograma || [];
+    const filtered = filterTalentos(selectTalentosEnriquecidos(currentState));
+    const selected = renderTalentosView(container, filtered, talentosUiState, tiposPrograma);
     if (selected) talentosUiState.selectedId = selected.ID_Talento;
 
     const searchInput = container.querySelector('#talentos-search');
@@ -84,7 +91,8 @@ export function mountTalentosScreen(container, state, options = {}) {
 
     container.querySelectorAll('[data-goto-prog]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        navigate('programas', { selectedId: btn.dataset.gotoProg, focusContainer: true });
+        const id = btn.dataset.gotoProg;
+        navigate('programas', { programId: id, selectedId: id, focusContainer: true });
       });
     });
 
@@ -101,7 +109,9 @@ export function mountTalentosScreen(container, state, options = {}) {
       container.querySelector('#btn-edit-talento')?.addEventListener('click', () => {
         openTalentoFormModal({ talento: selected, onSaved: paint });
       });
-      container.querySelector('#btn-delete-talento')?.addEventListener('click', () => handleDeleteTalento(selected));
+      container.querySelector('#btn-delete-talento')?.addEventListener('click', () =>
+        handleDeleteTalento(selected, paint)
+      );
       container.querySelector('#btn-tal-prev')?.addEventListener('click', () => {
         stepSelection(filtered, selected.ID_Talento, -1);
         paint();

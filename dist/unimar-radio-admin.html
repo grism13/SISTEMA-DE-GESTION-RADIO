@@ -1041,9 +1041,36 @@ svg {
   font-weight: 600;
 }
 
+.talento-contact-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: var(--space-4) 0;
+}
+
+.talento-btn-whatsapp {
+  background-color: #16a34a;
+  border-color: #16a34a;
+  color: #ffffff;
+}
+
+.talento-btn-whatsapp:hover {
+  background-color: #15803d;
+}
+
+.talento-btn-gmail {
+  background-color: #ea4335;
+  border-color: #ea4335;
+  color: #ffffff;
+}
+
+.talento-btn-gmail:hover {
+  background-color: #d93025;
+}
+
 .talento-prog-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(14.5rem, 1fr));
   gap: var(--space-3);
   margin-top: var(--space-3);
 }
@@ -1052,7 +1079,8 @@ svg {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
-  padding: var(--space-3);
+  padding: 0;
+  overflow: hidden;
   border: 1px solid var(--color-border-default);
   border-radius: var(--radius-md);
   background-color: var(--color-bg-subtle);
@@ -1061,6 +1089,38 @@ svg {
 
 .talento-prog-card:hover {
   border-color: var(--color-brand-primary);
+}
+
+.talento-prog-thumb {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  background-color: var(--color-bg-muted);
+  overflow: hidden;
+}
+
+.talento-prog-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.talento-prog-info {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+}
+
+.talento-prog-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.talento-type-dot-badge {
+  color: var(--type-color, #64748b);
+  border: 1px solid color-mix(in srgb, var(--type-color, #64748b) 35%, transparent);
+  background-color: color-mix(in srgb, var(--type-color, #64748b) 12%, transparent);
 }
 
 @media (max-width: 900px) {
@@ -1193,6 +1253,26 @@ svg {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
+}
+
+.programa-type-chip {
+  color: var(--type-color, #64748b);
+  border: 1px solid color-mix(in srgb, var(--type-color, #64748b) 35%, transparent);
+  background-color: color-mix(in srgb, var(--type-color, #64748b) 12%, transparent);
+}
+
+.prog-tipo-select-wrap {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.prog-tipo-color-dot {
+  width: 0.875rem;
+  height: 0.875rem;
+  border-radius: var(--radius-full);
+  border: 1px solid var(--color-border-strong);
+  flex-shrink: 0;
 }
 
 .locutor-chip {
@@ -1399,6 +1479,40 @@ svg {
   display: flex;
   justify-content: flex-end;
   gap: var(--space-2);
+}
+
+.tipo-color-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0.15rem 0.5rem;
+  border-radius: var(--radius-full);
+  border: 1px solid color-mix(in srgb, var(--pill-color, #64748b) 35%, transparent);
+  background-color: color-mix(in srgb, var(--pill-color, #64748b) 12%, transparent);
+  font-size: var(--text-xs);
+}
+
+.tipo-color-dot {
+  width: 0.75rem;
+  height: 0.75rem;
+  border-radius: var(--radius-full);
+  border: 1px solid rgba(15, 23, 42, 0.2);
+}
+
+.tipo-color-input-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.tipo-color-picker {
+  width: 2.75rem;
+  height: 2.35rem;
+  padding: 0.125rem;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background-color: var(--color-bg-surface);
+  cursor: pointer;
 }
 
 
@@ -2560,9 +2674,22 @@ function validateHorario(record, existingHorarios = []) {
     normalizedHora: hora,
   };
 }
-function findScheduleCollisions(horarios = []) {
+function findScheduleCollisions(horarios = [], programas = null) {
+  let activeProgramIds = null;
+  if (Array.isArray(programas)) {
+    activeProgramIds = new Set(
+      programas
+        .filter((p) => normalizeTextKey(p?.Estatus) === 'al aire')
+        .map((p) => String(p?.ID_Programa || '').trim())
+        .filter(Boolean)
+    );
+  }
+
   const buckets = new Map();
   for (const row of horarios) {
+    if (activeProgramIds && !activeProgramIds.has(String(row?.ID_Programa || '').trim())) {
+      continue;
+    }
     const diaNorm = normalizeTextKey(row?.Dia_Semana);
     const mins = timeToMinutes(row?.Hora_Emision);
     if (!diaNorm || mins === null) continue;
@@ -2825,7 +2952,7 @@ function selectHorariosConChoques(state = currentState) {
   const data = state?.data || state || {};
   const horarios = data.HORARIOS || [];
   const programas = data.PROGRAMAS || [];
-  const collided = findScheduleCollisions(horarios);
+  const collided = findScheduleCollisions(horarios, programas);
   const progMap = new Map(programas.map((p) => [p.ID_Programa, p]));
 
   return horarios
@@ -2910,11 +3037,16 @@ function registerScreen(routeId, handler) {
 function navigate(routeId, options = {}) {
   const target = ROUTES[routeId] ? routeId : 'dashboard';
   if (typeof activeCleanup === 'function') {
-    activeCleanup();
+    try {
+      activeCleanup();
+    } catch (cleanupErr) {
+      console.error('Error al limpiar pantalla anterior:', cleanupErr);
+    }
     activeCleanup = null;
   }
 
-  dispatch({ type: 'SET_ROUTE', route: target, selectedId: options.selectedId || null });
+  const focusId = options.selectedId || options.programId || options.talentId || null;
+  dispatch({ type: 'SET_ROUTE', route: target, selectedId: focusId });
   if (typeof window !== 'undefined' && window.location.hash !== `#/${target}`) {
     window.history.replaceState(null, '', `#/${target}`);
   }
@@ -2939,12 +3071,24 @@ function renderActiveRoute(options = {}) {
   const state = getState();
   const handler = screenHandlers.get(state.route);
 
+  container.innerHTML = '';
   container.classList.remove('view-enter');
   void container.offsetWidth;
   container.classList.add('view-enter');
 
   if (typeof handler === 'function') {
-    activeCleanup = handler(container, state, options) || null;
+    try {
+      activeCleanup = handler(container, state, options) || null;
+    } catch (err) {
+      console.error(`Error al renderizar la ruta "${state.route}":`, err);
+      activeCleanup = null;
+      container.innerHTML = `
+        <section class="empty-state" role="alert">
+          <h2 class="empty-state-title">No se pudo mostrar la vista de ${escapeHtml(ROUTES[state.route]?.label || state.route)}</h2>
+          <p class="empty-state-desc">${escapeHtml(err?.message || String(err))}</p>
+        </section>
+      `;
+    }
   }
   if (options.focusContainer) {
     container.focus({ preventScroll: true });
@@ -4407,14 +4551,45 @@ function openTalentoFormModal({ talento = null, onSaved } = {}) {
 
 /* --- src/screens/talentos/talentos.view.js --- */
 
+const TALENTOS_FALLBACK_COVER_URI = resolveCoverUrl('');
+function normalizeWhatsAppDigits(telefono) {
+  const digits = String(telefono || '').replace(/\D/g, '');
+  if (!digits || /^0+$/.test(digits) || digits.length < 10) return '';
+  if (digits.length === 11 && digits.startsWith('0')) {
+    return `58${digits.slice(1)}`;
+  }
+  if (digits.length === 10 && digits.startsWith('4')) {
+    return `58${digits}`;
+  }
+  return digits;
+}
+function buildWhatsAppUrl(telefono, nombre = '') {
+  const digits = normalizeWhatsAppDigits(telefono);
+  if (!digits) return '';
+  const cleanName = String(nombre || '').trim();
+  const message = `Hola ${cleanName}, te escribimos desde el equipo de Unimar Radio Global.`;
+  return `https://wa.me/${digits}?text=${encodeURIComponent(message)}`;
+}
+function buildGmailComposeUrl(correo) {
+  const clean = String(correo || '').trim();
+  if (!clean || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clean)) return '';
+  return `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(clean)}&su=${encodeURIComponent('Unimar Radio Global')}`;
+}
+function buildTelHref(telefono) {
+  const digits = normalizeWhatsAppDigits(telefono);
+  if (!digits) return '';
+  return `tel:+${digits}`;
+}
+
 function renderGroupItems(talentos, selectedId) {
   return talentos
     .map((tal) => {
       const selected = tal.ID_Talento === selectedId ? 'is-selected' : '';
-      const mailIcon = tal.Correo_Electronico
+      const hasEmail = Boolean(String(tal.Correo_Electronico || '').trim());
+      const mailIcon = hasEmail
         ? '<span title="Tiene correo registrado" aria-label="Con correo" style="font-size:0.8rem;">✉</span>'
         : '';
-      const sub = tal.Carrera || tal.Tipo_Talento;
+      const sub = tal.Carrera || tal.Tipo_Talento || 'Sin clasificar';
       return `
         <li>
           <button type="button" class="talento-list-item ${selected}" data-select-talento="${escapeHtml(tal.ID_Talento)}">
@@ -4431,19 +4606,25 @@ function renderGroupItems(talentos, selectedId) {
 }
 
 function renderMasterList(talentos, uiState) {
-  const groupsHtml = TIPOS_TALENTO.map((tipo) => {
-    const items = talentos.filter((t) => t.Tipo_Talento === tipo);
-    if (items.length === 0) return '';
-    return `
-      <section>
-        <div class="talento-group-header">
-          <span>${escapeHtml(tipo)}</span>
-          <span class="badge badge--info">${items.length}</span>
-        </div>
-        <ul>${renderGroupItems(items, uiState.selectedId)}</ul>
-      </section>
-    `;
-  }).join('');
+  const groups = [...TIPOS_TALENTO, 'Sin clasificar'];
+  const groupsHtml = groups
+    .map((tipo) => {
+      const items =
+        tipo === 'Sin clasificar'
+          ? talentos.filter((t) => !TIPOS_TALENTO.includes(String(t.Tipo_Talento || '').trim()))
+          : talentos.filter((t) => String(t.Tipo_Talento || '').trim() === tipo);
+      if (items.length === 0) return '';
+      return `
+        <section>
+          <div class="talento-group-header">
+            <span>${escapeHtml(tipo)}</span>
+            <span class="badge badge--info">${items.length}</span>
+          </div>
+          <ul>${renderGroupItems(items, uiState.selectedId)}</ul>
+        </section>
+      `;
+    })
+    .join('');
 
   return `
     <aside class="card talentos-master">
@@ -4459,36 +4640,67 @@ function renderMasterList(talentos, uiState) {
   `;
 }
 
-function renderAcademicDetails(talento) {
-  if (talento.Tipo_Talento === 'Invitado') {
-    return `
-      <div>
-        <span class="talento-meta-label">Perfil</span>
-        <span class="talento-meta-value">Invitado externo (sin adscripción académica)</span>
-      </div>
-    `;
-  }
+function renderMetaField(label, valueHtml) {
   return `
     <div>
-      <span class="talento-meta-label">Decanato</span>
-      <span class="talento-meta-value">${escapeHtml(talento.Decanato || '—')}</span>
+      <span class="talento-meta-label">${escapeHtml(label)}</span>
+      <span class="talento-meta-value">${valueHtml}</span>
     </div>
-    <div>
-      <span class="talento-meta-label">Carrera</span>
-      <span class="talento-meta-value">${escapeHtml(talento.Carrera || '—')}</span>
-    </div>
-    ${
-      talento.Tipo_Talento === 'Profesor'
-        ? `<div>
-            <span class="talento-meta-label">Área / Grado</span>
-            <span class="talento-meta-value">${escapeHtml(talento.Area_Grado || '—')}</span>
-          </div>`
-        : ''
-    }
   `;
 }
 
-function renderDetailPanel(talento, totalCount) {
+function renderRoleSpecificFields(talento) {
+  const tipo = String(talento.Tipo_Talento || '').trim();
+  const fields = [];
+  const decanato = String(talento.Decanato || '').trim();
+  const carrera = String(talento.Carrera || '').trim();
+  const areaGrado = String(talento.Area_Grado || '').trim();
+
+  if (tipo === 'Estudiante') {
+    if (decanato) fields.push(renderMetaField('Decanato', escapeHtml(decanato)));
+    if (carrera) fields.push(renderMetaField('Carrera', escapeHtml(carrera)));
+  } else if (tipo === 'Profesor') {
+    if (decanato) fields.push(renderMetaField('Decanato', escapeHtml(decanato)));
+    if (carrera) fields.push(renderMetaField('Carrera', escapeHtml(carrera)));
+    if (areaGrado) fields.push(renderMetaField('Área / Grado', escapeHtml(areaGrado)));
+  } else if (tipo === 'Invitado') {
+    if (areaGrado) fields.push(renderMetaField('Área / Grado', escapeHtml(areaGrado)));
+  } else {
+    if (decanato) fields.push(renderMetaField('Decanato', escapeHtml(decanato)));
+    if (carrera) fields.push(renderMetaField('Carrera', escapeHtml(carrera)));
+    if (areaGrado) fields.push(renderMetaField('Área / Grado', escapeHtml(areaGrado)));
+  }
+  return fields.join('');
+}
+
+function renderContactActions(talento) {
+  const waUrl = buildWhatsAppUrl(talento.Telefono, talento.Nombre_Completo);
+  const gmailUrl = buildGmailComposeUrl(talento.Correo_Electronico);
+  const telHref = buildTelHref(talento.Telefono);
+
+  const buttons = [];
+  if (waUrl) {
+    buttons.push(
+      `<a class="btn btn-sm talento-btn-whatsapp" href="${escapeHtml(waUrl)}" target="_blank" rel="noopener noreferrer">WhatsApp</a>`
+    );
+  }
+  if (gmailUrl) {
+    buttons.push(
+      `<a class="btn btn-sm talento-btn-gmail" href="${escapeHtml(gmailUrl)}" target="_blank" rel="noopener noreferrer">Gmail</a>`
+    );
+  }
+  if (telHref) {
+    buttons.push(
+      `<a class="btn btn-secondary btn-sm" href="${escapeHtml(telHref)}">Llamar</a>`
+    );
+  }
+
+  return buttons.length > 0
+    ? `<div class="talento-contact-actions">${buttons.join('')}</div>`
+    : '';
+}
+
+function renderDetailPanel(talento, totalCount, tiposPrograma = []) {
   if (!talento) {
     return `
       <section class="empty-state">
@@ -4502,23 +4714,62 @@ function renderDetailPanel(talento, totalCount) {
     talento.programasAsignados.length > 0
       ? `<div class="talento-prog-grid">
           ${talento.programasAsignados
-            .map(
-              (prog) => `
-              <button type="button" class="talento-prog-card hover-lift" data-goto-prog="${escapeHtml(prog.ID_Programa)}">
-                <strong style="font-size:var(--text-sm);">${escapeHtml(prog.Nombre_Programa)}</strong>
-                <span class="badge ${getStatusBadgeClass(prog.Estatus)}"><span class="badge-dot"></span>${escapeHtml(prog.Estatus)}</span>
-              </button>
-            `
-            )
+            .map((prog) => {
+              const coverSrc = resolveCoverUrl(prog);
+              const meta = getProgramVisualMeta(prog, tiposPrograma);
+              return `
+                <button type="button" class="talento-prog-card hover-lift" data-goto-prog="${escapeHtml(prog.ID_Programa)}">
+                  <div class="talento-prog-thumb">
+                    <img src="${escapeHtml(coverSrc)}" alt="Portada de ${escapeHtml(prog.Nombre_Programa)}" loading="lazy" onerror="this.onerror=null;this.src='${TALENTOS_FALLBACK_COVER_URI}'" />
+                  </div>
+                  <div class="talento-prog-info">
+                    <strong style="font-size:var(--text-sm);">${escapeHtml(prog.Nombre_Programa)}</strong>
+                    <div class="talento-prog-badges">
+                      <span class="badge ${getStatusBadgeClass(prog.Estatus)}"><span class="badge-dot"></span>${escapeHtml(prog.Estatus)}</span>
+                      ${
+                        meta.tipo
+                          ? `<span class="badge talento-type-dot-badge" style="--type-color:${escapeHtml(meta.color)};"><span class="badge-dot" style="background:${escapeHtml(meta.color)};"></span>${escapeHtml(meta.tipo)}</span>`
+                          : ''
+                      }
+                    </div>
+                  </div>
+                </button>
+              `;
+            })
             .join('')}
         </div>`
       : '<p class="form-hint" style="margin-top:0.5rem;">Sin programas asignados actualmente.</p>';
+
+  const telText = String(talento.Telefono || '').trim();
+  const telHref = buildTelHref(telText);
+  const emailText = String(talento.Correo_Electronico || '').trim();
+  const tipoLabel = String(talento.Tipo_Talento || '').trim() || 'Sin clasificar';
+
+  const metaItems = [];
+  if (telText) {
+    metaItems.push(
+      renderMetaField(
+        'Teléfono',
+        telHref ? `<a href="${escapeHtml(telHref)}">${escapeHtml(telText)}</a>` : escapeHtml(telText)
+      )
+    );
+  }
+  if (emailText) {
+    metaItems.push(
+      renderMetaField(
+        'Correo Electrónico',
+        `<a href="mailto:${escapeHtml(emailText)}">${escapeHtml(emailText)}</a>`
+      )
+    );
+  }
+  const roleHtml = renderRoleSpecificFields(talento);
+  if (roleHtml) metaItems.push(roleHtml);
 
   return `
     <section class="card">
       <div class="talento-detail-header">
         <div>
-          <span class="badge badge--info">${escapeHtml(talento.Tipo_Talento)} · ${escapeHtml(talento.ID_Talento)}</span>
+          <span class="badge badge--info">${escapeHtml(tipoLabel)} · ${escapeHtml(talento.ID_Talento)}</span>
           <h2 style="font-size:var(--text-xl); margin-top:var(--space-2);">${escapeHtml(talento.Nombre_Completo)}</h2>
         </div>
         <div style="display:flex; gap:var(--space-2); flex-wrap:wrap;">
@@ -4529,21 +4780,9 @@ function renderDetailPanel(talento, totalCount) {
         </div>
       </div>
 
-      <div class="talento-meta-grid">
-        <div>
-          <span class="talento-meta-label">Teléfono</span>
-          <span class="talento-meta-value">
-            ${talento.Telefono ? `<a href="tel:${escapeHtml(talento.Telefono)}">${escapeHtml(talento.Telefono)}</a>` : '—'}
-          </span>
-        </div>
-        <div>
-          <span class="talento-meta-label">Correo Electrónico</span>
-          <span class="talento-meta-value">
-            ${talento.Correo_Electronico ? `<a href="mailto:${escapeHtml(talento.Correo_Electronico)}">${escapeHtml(talento.Correo_Electronico)}</a>` : '—'}
-          </span>
-        </div>
-        ${renderAcademicDetails(talento)}
-      </div>
+      ${renderContactActions(talento)}
+
+      ${metaItems.length > 0 ? `<div class="talento-meta-grid">${metaItems.join('')}</div>` : ''}
 
       <div style="padding-top:var(--space-4); border-top:1px solid var(--color-border-default);">
         <h3 style="font-size:var(--text-sm); font-weight:700;">Programas Asignados (${talento.programasAsignados.length})</h3>
@@ -4552,12 +4791,12 @@ function renderDetailPanel(talento, totalCount) {
     </section>
   `;
 }
-function renderTalentosView(container, talentos, uiState) {
+function renderTalentosView(container, talentos, uiState, tiposPrograma = []) {
   const selected = talentos.find((t) => t.ID_Talento === uiState.selectedId) || talentos[0] || null;
   container.innerHTML = `
     <div class="talentos-layout">
       ${renderMasterList(talentos, { ...uiState, selectedId: selected?.ID_Talento || null })}
-      <div>${renderDetailPanel(selected, talentos.length)}</div>
+      <div>${renderDetailPanel(selected, talentos.length, tiposPrograma)}</div>
     </div>
   `;
   return selected;
@@ -4587,7 +4826,7 @@ function filterTalentos(allTalentos) {
   );
 }
 
-async function handleDeleteTalento(talento) {
+async function handleDeleteTalento(talento, onDeleted) {
   if (talento.programasAsignados.length > 0) {
     const names = talento.programasAsignados.map((p) => p.Nombre_Programa).join(', ');
     showToast({
@@ -4605,8 +4844,13 @@ async function handleDeleteTalento(talento) {
     dispatch({ type: 'DELETE_RECORD', entity: 'TALENTOS', id: talento.ID_Talento, idField: 'ID_Talento' });
     talentosUiState.selectedId = null;
     showToast({ message: 'Talento eliminado.', type: 'success' });
+    if (typeof onDeleted === 'function') onDeleted();
   } catch (err) {
-    showToast({ message: err.message || 'No se pudo eliminar el talento.', type: 'error' });
+    showToast({
+      message: err.message || 'No se pudo eliminar el talento.',
+      type: 'error',
+      duration: 5000,
+    });
   }
 }
 
@@ -4617,15 +4861,17 @@ function stepSelection(filtered, currentId, delta) {
   talentosUiState.selectedId = filtered[nextIdx].ID_Talento;
 }
 function mountTalentosScreen(container, state, options = {}) {
-  if (options.selectedId) {
-    talentosUiState.selectedId = options.selectedId;
-  } else if (state.selectedId) {
-    talentosUiState.selectedId = state.selectedId;
+  const focusId = options.talentId ?? options.selectedId ?? state?.selectedId;
+  if (focusId) {
+    talentosUiState.selectedId = focusId;
   }
 
   const paint = () => {
-    const filtered = filterTalentos(selectTalentosEnriquecidos());
-    const selected = renderTalentosView(container, filtered, talentosUiState);
+    const currentState = getState();
+    const tiposPrograma =
+      currentState?.data?.CONFIG_TIPOS_PROGRAMA || currentState?.data?.tiposPrograma || [];
+    const filtered = filterTalentos(selectTalentosEnriquecidos(currentState));
+    const selected = renderTalentosView(container, filtered, talentosUiState, tiposPrograma);
     if (selected) talentosUiState.selectedId = selected.ID_Talento;
 
     const searchInput = container.querySelector('#talentos-search');
@@ -4649,7 +4895,8 @@ function mountTalentosScreen(container, state, options = {}) {
 
     container.querySelectorAll('[data-goto-prog]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        navigate('programas', { selectedId: btn.dataset.gotoProg, focusContainer: true });
+        const id = btn.dataset.gotoProg;
+        navigate('programas', { programId: id, selectedId: id, focusContainer: true });
       });
     });
 
@@ -4666,7 +4913,9 @@ function mountTalentosScreen(container, state, options = {}) {
       container.querySelector('#btn-edit-talento')?.addEventListener('click', () => {
         openTalentoFormModal({ talento: selected, onSaved: paint });
       });
-      container.querySelector('#btn-delete-talento')?.addEventListener('click', () => handleDeleteTalento(selected));
+      container.querySelector('#btn-delete-talento')?.addEventListener('click', () =>
+        handleDeleteTalento(selected, paint)
+      );
       container.querySelector('#btn-tal-prev')?.addEventListener('click', () => {
         stepSelection(filtered, selected.ID_Talento, -1);
         paint();
@@ -4684,48 +4933,44 @@ function mountTalentosScreen(container, state, options = {}) {
 
 
 /* --- src/screens/programas/programas.view.js --- */
-const FALLBACK_COVER_URI =
-  'data:image/svg+xml;utf8,' +
-  encodeURIComponent(
-    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 180" fill="none"><rect width="320" height="180" fill="#E2E8F0"/><circle cx="160" cy="78" r="24" fill="#CBD5E1"/><circle cx="160" cy="78" r="4" fill="#64748B"/><text x="160" y="128" text-anchor="middle" fill="#64748B" font-family="sans-serif" font-size="13" font-weight="600">Sin portada</text></svg>'
-  );
+const FALLBACK_COVER_URI = resolveCoverUrl('');
 
-function getCampaignBadgeClass(val) {
-  if (val === 'Publicado') return 'badge--aire';
-  if (val === 'En proceso') return 'badge--proceso';
-  return 'badge--pendiente';
+const PROGRAMAS_DAY_ORDER_MAP = new Map(
+  DIAS_SEMANA.map((dia, index) => [normalizeTextKey(dia), index])
+);
+
+function renderTipoChip(prog, tiposPrograma) {
+  const meta = getProgramVisualMeta(prog, tiposPrograma);
+  if (!meta.tipo) return '';
+  return `<span class="badge programa-type-chip" style="--type-color:${escapeHtml(meta.color)};"><span class="badge-dot" style="background:${escapeHtml(meta.color)};"></span>${escapeHtml(meta.tipo)}</span>`;
 }
 
-function renderCard(prog) {
-  const coverSrc = prog.Imagen_Portada || FALLBACK_COVER_URI;
-  const locutoresText = prog.locutores.length
-    ? prog.locutores.map((l) => l.Nombre_Completo).join(', ')
+function renderProgramaCard(prog, tiposPrograma = []) {
+  const coverSrc = resolveCoverUrl(prog);
+  const locutores = Array.isArray(prog.locutores) ? prog.locutores : [];
+  const horarios = Array.isArray(prog.horarios) ? prog.horarios : [];
+  const locutoresText = locutores.length
+    ? locutores.map((l) => l.Nombre_Completo).filter(Boolean).join(', ')
     : 'Sin locutores asignados';
 
   return `
     <article class="card programa-card hover-lift" data-open-prog="${escapeHtml(prog.ID_Programa)}">
       <div class="programa-cover">
-        <img src="${escapeHtml(coverSrc)}" alt="Portada de ${escapeHtml(prog.Nombre_Programa)}" loading="lazy" onerror="this.src='${FALLBACK_COVER_URI}'" />
+        <img src="${escapeHtml(coverSrc)}" alt="Portada de ${escapeHtml(prog.Nombre_Programa)}" loading="lazy" onerror="this.onerror=null;this.src='${FALLBACK_COVER_URI}'" />
         <span class="badge ${getStatusBadgeClass(prog.Estatus)} programa-cover-badge">
           <span class="badge-dot"></span>${escapeHtml(prog.Estatus)}
         </span>
       </div>
       <div class="programa-card-body">
         <div class="programa-chips">
-          ${prog.Categoria ? `<span class="badge badge--info">${escapeHtml(prog.Categoria)}</span>` : ''}
-          ${prog.Tipo_Programa ? `<span class="badge badge--fuera">${escapeHtml(prog.Tipo_Programa)}</span>` : ''}
+          ${renderTipoChip(prog, tiposPrograma)}
         </div>
         <h3 class="programa-card-title">${escapeHtml(prog.Nombre_Programa)}</h3>
         <p class="programa-card-desc">${escapeHtml(prog.Descripcion || 'Sin descripción registrada.')}</p>
         <p class="form-hint" style="margin-top:auto;"><strong>Locutores:</strong> ${escapeHtml(locutoresText)}</p>
-        <div class="programa-chips">
-          <span class="badge ${getCampaignBadgeClass(prog.Pub_Historia)}">Hist: ${escapeHtml(prog.Pub_Historia || 'Pendiente')}</span>
-          <span class="badge ${getCampaignBadgeClass(prog.Pub_Feed)}">Feed: ${escapeHtml(prog.Pub_Feed || 'Pendiente')}</span>
-          <span class="badge ${getCampaignBadgeClass(prog.Pub_Video_Promo)}">Video: ${escapeHtml(prog.Pub_Video_Promo || 'Pendiente')}</span>
-        </div>
       </div>
       <div class="programa-card-footer" data-no-open>
-        <span class="form-hint">${prog.horarios.length} horario(s)</span>
+        <span class="form-hint">${horarios.length} horario(s)</span>
         <div style="display:flex; gap:var(--space-2);">
           <button type="button" class="btn btn-secondary btn-sm" data-edit-prog="${escapeHtml(prog.ID_Programa)}">Editar</button>
           <button type="button" class="btn btn-danger btn-sm" data-del-prog="${escapeHtml(prog.ID_Programa)}">Eliminar</button>
@@ -4734,13 +4979,28 @@ function renderCard(prog) {
     </article>
   `;
 }
-function renderProgramasGridView(container, programas, uiState) {
+function renderProgramasGridView(container, programas, uiState, tiposPrograma = []) {
   const statusOptions = ESTATUS_PROGRAMA.map(
-    (st) => `<option value="${st}" ${uiState.statusFilter === st ? 'selected' : ''}>${st}</option>`
+    (st) => `<option value="${escapeHtml(st)}" ${uiState.statusFilter === st ? 'selected' : ''}>${escapeHtml(st)}</option>`
   ).join('');
-  const catOptions = CATEGORIAS_PROGRAMA.map(
-    (cat) => `<option value="${cat}" ${uiState.catFilter === cat ? 'selected' : ''}>${cat}</option>`
-  ).join('');
+
+  const tipoMap = new Map();
+  for (const t of tiposPrograma || []) {
+    const nombre = String(t?.Nombre_Tipo || '').trim();
+    if (nombre) tipoMap.set(normalizeTextKey(nombre), nombre);
+  }
+  for (const p of programas || []) {
+    const meta = getProgramVisualMeta(p, tiposPrograma);
+    if (meta.tipo && !tipoMap.has(normalizeTextKey(meta.tipo))) {
+      tipoMap.set(normalizeTextKey(meta.tipo), meta.tipo);
+    }
+  }
+  const tipoOptions = Array.from(tipoMap.values())
+    .map(
+      (tipo) =>
+        `<option value="${escapeHtml(tipo)}" ${normalizeTextKey(uiState.tipoFilter) === normalizeTextKey(tipo) ? 'selected' : ''}>${escapeHtml(tipo)}</option>`
+    )
+    .join('');
 
   container.innerHTML = `
     <div class="programas-toolbar">
@@ -4750,9 +5010,9 @@ function renderProgramasGridView(container, programas, uiState) {
           <option value="">Todos los estatus</option>
           ${statusOptions}
         </select>
-        <select id="prog-cat-filter" class="select" aria-label="Filtrar por categoría">
-          <option value="">Todas las categorías</option>
-          ${catOptions}
+        <select id="prog-tipo-filter" class="select" aria-label="Filtrar por tipo de programa">
+          <option value="">Todos los tipos</option>
+          ${tipoOptions}
         </select>
       </div>
       <button type="button" class="btn btn-primary" id="btn-new-programa">+ Nuevo Programa</button>
@@ -4760,7 +5020,7 @@ function renderProgramasGridView(container, programas, uiState) {
 
     ${
       programas.length > 0
-        ? `<div class="programas-grid">${programas.map(renderCard).join('')}</div>`
+        ? `<div class="programas-grid">${programas.map((p) => renderProgramaCard(p, tiposPrograma)).join('')}</div>`
         : `<section class="empty-state">
             <h3 class="empty-state-title">Sin programas para mostrar</h3>
             <p class="empty-state-desc">Ajusta los filtros o crea un nuevo programa radial.</p>
@@ -4768,23 +5028,35 @@ function renderProgramasGridView(container, programas, uiState) {
     }
   `;
 }
-function renderProgramaDetailView(container, prog, totalCount) {
-  const coverSrc = prog.Imagen_Portada || FALLBACK_COVER_URI;
-  const locutoresHtml = prog.locutores.length
-    ? prog.locutores
+function renderProgramaDetailView(container, prog, totalCount, tiposPrograma = []) {
+  const coverSrc = resolveCoverUrl(prog);
+  const visualMeta = getProgramVisualMeta(prog, tiposPrograma);
+  const locutores = Array.isArray(prog.locutores) ? prog.locutores : [];
+  const horarios = [...(Array.isArray(prog.horarios) ? prog.horarios : [])].sort((a, b) => {
+    const dayA = PROGRAMAS_DAY_ORDER_MAP.get(normalizeTextKey(a.Dia_Semana)) ?? 99;
+    const dayB = PROGRAMAS_DAY_ORDER_MAP.get(normalizeTextKey(b.Dia_Semana)) ?? 99;
+    if (dayA !== dayB) return dayA - dayB;
+    return (
+      (timeToMinutes(a.Hora_Emision) ?? Number.MAX_SAFE_INTEGER) -
+      (timeToMinutes(b.Hora_Emision) ?? Number.MAX_SAFE_INTEGER)
+    );
+  });
+
+  const locutoresHtml = locutores.length
+    ? locutores
         .map(
           (l) => `
           <button type="button" class="locutor-chip" data-goto-talento="${escapeHtml(l.ID_Talento)}">
             <span>${escapeHtml(l.Nombre_Completo)}</span>
-            <span class="form-hint">(${escapeHtml(l.Tipo_Talento)})</span>
+            ${l.Tipo_Talento ? `<span class="form-hint">(${escapeHtml(l.Tipo_Talento)})</span>` : ''}
           </button>
         `
         )
         .join('')
     : '<p class="form-hint">Sin locutores asignados.</p>';
 
-  const horariosRows = prog.horarios.length
-    ? prog.horarios
+  const horariosRows = horarios.length
+    ? horarios
         .map(
           (h) => `
           <tr>
@@ -4796,6 +5068,9 @@ function renderProgramaDetailView(container, prog, totalCount) {
         )
         .join('')
     : '<tr><td colspan="3" class="form-hint">Sin horarios asignados.</td></tr>';
+
+  const showSpecialDates =
+    visualMeta.esEspecial || prog.Categoria === 'Programación Especial';
 
   container.innerHTML = `
     <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:var(--space-3); margin-bottom:var(--space-4);">
@@ -4811,13 +5086,12 @@ function renderProgramaDetailView(container, prog, totalCount) {
     <section class="card form-grid">
       <div class="programa-detail-hero">
         <div class="programa-detail-cover">
-          <img src="${escapeHtml(coverSrc)}" alt="Portada de ${escapeHtml(prog.Nombre_Programa)}" onerror="this.src='${FALLBACK_COVER_URI}'" />
+          <img src="${escapeHtml(coverSrc)}" alt="Portada de ${escapeHtml(prog.Nombre_Programa)}" onerror="this.onerror=null;this.src='${FALLBACK_COVER_URI}'" />
         </div>
         <div class="form-grid" style="gap:var(--space-3);">
           <div class="programa-chips">
             <span class="badge ${getStatusBadgeClass(prog.Estatus)}"><span class="badge-dot"></span>${escapeHtml(prog.Estatus)}</span>
-            ${prog.Categoria ? `<span class="badge badge--info">${escapeHtml(prog.Categoria)}</span>` : ''}
-            ${prog.Tipo_Programa ? `<span class="badge badge--fuera">${escapeHtml(prog.Tipo_Programa)}</span>` : ''}
+            ${renderTipoChip(prog, tiposPrograma)}
             <span class="form-hint">${escapeHtml(prog.ID_Programa)}</span>
           </div>
           <h2 style="font-size:var(--text-2xl);">${escapeHtml(prog.Nombre_Programa)}</h2>
@@ -4828,15 +5102,10 @@ function renderProgramaDetailView(container, prog, totalCount) {
               : ''
           }
           ${
-            prog.Categoria === 'Programación Especial'
+            showSpecialDates
               ? `<p class="form-hint"><strong>Vigencia Especial:</strong> ${formatDateShort(prog.Fecha_Inicio)} → ${formatDateShort(prog.Fecha_Limite)}</p>`
               : ''
           }
-          <div class="programa-chips">
-            <span class="badge ${getCampaignBadgeClass(prog.Pub_Historia)}">Historia: ${escapeHtml(prog.Pub_Historia || 'Pendiente')}</span>
-            <span class="badge ${getCampaignBadgeClass(prog.Pub_Feed)}">Feed: ${escapeHtml(prog.Pub_Feed || 'Pendiente')}</span>
-            <span class="badge ${getCampaignBadgeClass(prog.Pub_Video_Promo)}">Video Promo: ${escapeHtml(prog.Pub_Video_Promo || 'Pendiente')}</span>
-          </div>
         </div>
       </div>
 
@@ -4846,7 +5115,7 @@ function renderProgramaDetailView(container, prog, totalCount) {
       </div>
 
       <div>
-        <h3 style="font-size:var(--text-sm); font-weight:700; margin-bottom:var(--space-2);">Horarios de Emisión</h3>
+        <h3 style="font-size:var(--text-sm); font-weight:700; margin-bottom:var(--space-2);">Definir Horario</h3>
         <div class="table-wrap">
           <table class="table">
             <thead><tr><th>ID</th><th>Día</th><th>Hora</th></tr></thead>
@@ -4871,18 +5140,29 @@ function renderProgramaDetailView(container, prog, totalCount) {
 const programasUiState = {
   search: '',
   statusFilter: '',
-  catFilter: '',
+  tipoFilter: '',
   selectedId: null,
 };
 
-function filterProgramas(list) {
+function getTiposProgramaList(state = getState()) {
+  return state?.data?.CONFIG_TIPOS_PROGRAMA || state?.data?.tiposPrograma || [];
+}
+
+function filterProgramas(list, tiposPrograma) {
   const term = programasUiState.search.trim().toLowerCase();
+  const tipoFilterNorm = normalizeTextKey(programasUiState.tipoFilter);
   return list.filter((p) => {
     if (programasUiState.statusFilter && p.Estatus !== programasUiState.statusFilter) return false;
-    if (programasUiState.catFilter && p.Categoria !== programasUiState.catFilter) return false;
+    if (tipoFilterNorm) {
+      const meta = getProgramVisualMeta(p, tiposPrograma);
+      if (normalizeTextKey(meta.tipo) !== tipoFilterNorm) return false;
+    }
     if (!term) return true;
-    const locNames = p.locutores.map((l) => l.Nombre_Completo).join(' ');
-    return [p.Nombre_Programa, p.Descripcion, p.ID_Programa, locNames].join(' ').toLowerCase().includes(term);
+    const locNames = (p.locutores || []).map((l) => l.Nombre_Completo).join(' ');
+    return [p.Nombre_Programa, p.Descripcion, p.ID_Programa, p.Tipo_Programa, locNames]
+      .join(' ')
+      .toLowerCase()
+      .includes(term);
   });
 }
 
@@ -4928,15 +5208,32 @@ function renderScheduleDraftRows(horariosDraft) {
 function openProgramaFormModal(prog = null, onCompleted) {
   const state = getState();
   const isEdit = Boolean(prog?.ID_Programa);
-  const activeTipos = (state.data.CONFIG_TIPOS_PROGRAMA || []).filter(
+  const allTipos = getTiposProgramaList(state);
+  const activeTipos = allTipos.filter(
     (t) => String(t.Activo || 'SI').toUpperCase() !== 'NO' && String(t.Activo).toLowerCase() !== 'false'
   );
+
+  const initialTipo =
+    String(prog?.Tipo_Programa || '').trim() ||
+    activeTipos[0]?.Nombre_Tipo ||
+    'Programación Fija';
+
+  const tipoOptionsList = [...activeTipos];
+  if (
+    initialTipo &&
+    !tipoOptionsList.some((t) => normalizeTextKey(t.Nombre_Tipo) === normalizeTextKey(initialTipo))
+  ) {
+    tipoOptionsList.push({ Nombre_Tipo: initialTipo, Color: getProgramTypeColor(initialTipo, allTipos) });
+  }
 
   let selectedStatus = prog?.Estatus || 'En proceso';
   const selectedLocutores = new Set(parseEnumList(prog?.Locutores));
   const horariosDraft = (prog?.horarios || []).map((h) => ({ ...h }));
   const removedHorarioIds = [];
   let pendingCoverFile = null;
+
+  const initialColor = getProgramTypeColor(initialTipo, allTipos);
+  const initialCoverPreview = resolveCoverUrl(prog);
 
   const bodyHtml = `
     <form id="programa-crud-form" class="form-grid" novalidate>
@@ -4947,15 +5244,17 @@ function openProgramaFormModal(prog = null, onCompleted) {
         </div>
         <div class="form-field">
           <label class="form-label" for="prog-tipo">Tipo de Programa</label>
-          <select id="prog-tipo" class="select">
-            <option value="">Sin especificar</option>
-            ${activeTipos
-              .map(
-                (t) =>
-                  `<option value="${escapeHtml(t.Nombre_Tipo)}" ${prog?.Tipo_Programa === t.Nombre_Tipo ? 'selected' : ''}>${escapeHtml(t.Nombre_Tipo)}</option>`
-              )
-              .join('')}
-          </select>
+          <div class="prog-tipo-select-wrap">
+            <span id="prog-tipo-color-dot" class="prog-tipo-color-dot" style="background-color:${escapeHtml(initialColor)};" title="Color del tipo"></span>
+            <select id="prog-tipo" class="select">
+              ${tipoOptionsList
+                .map(
+                  (t) =>
+                    `<option value="${escapeHtml(t.Nombre_Tipo)}" ${normalizeTextKey(initialTipo) === normalizeTextKey(t.Nombre_Tipo) ? 'selected' : ''}>${escapeHtml(t.Nombre_Tipo)}</option>`
+                )
+                .join('')}
+            </select>
+          </div>
         </div>
       </div>
 
@@ -4968,7 +5267,7 @@ function openProgramaFormModal(prog = null, onCompleted) {
         <span class="form-label">Estatus *</span>
         <div class="segmented-group" id="prog-status-group">
           ${ESTATUS_PROGRAMA.map(
-            (st) => `<button type="button" class="segmented-btn ${selectedStatus === st ? 'is-selected' : ''}" data-status-val="${st}">${st}</button>`
+            (st) => `<button type="button" class="segmented-btn ${selectedStatus === st ? 'is-selected' : ''}" data-status-val="${escapeHtml(st)}">${escapeHtml(st)}</button>`
           ).join('')}
         </div>
       </div>
@@ -4978,44 +5277,14 @@ function openProgramaFormModal(prog = null, onCompleted) {
         <input id="prog-obs" class="input" type="text" placeholder="Motivo del estatus o notas de producción..." value="${escapeHtml(prog?.Observaciones_Motivo || '')}" />
       </div>
 
-      <div class="form-grid" style="grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));">
-        <div class="form-field">
-          <label class="form-label" for="prog-categoria">Categoría</label>
-          <select id="prog-categoria" class="select">
-            ${CATEGORIAS_PROGRAMA.map((c) => `<option value="${c}" ${(prog?.Categoria || 'Diario / Rotativo') === c ? 'selected' : ''}>${c}</option>`).join('')}
-          </select>
+      <div class="form-field" id="prog-fechas-wrap" style="display:none; grid-template-columns: 1fr 1fr; gap: var(--space-3);">
+        <div>
+          <label class="form-label" for="prog-f-inicio">Fecha Inicio *</label>
+          <input id="prog-f-inicio" class="input" type="date" value="${escapeHtml(prog?.Fecha_Inicio || '')}" />
         </div>
-        <div class="form-field" id="prog-fechas-wrap" style="display:none; grid-template-columns: 1fr 1fr; gap: var(--space-2);">
-          <div>
-            <label class="form-label" for="prog-f-inicio">Fecha Inicio *</label>
-            <input id="prog-f-inicio" class="input" type="date" value="${escapeHtml(prog?.Fecha_Inicio || '')}" />
-          </div>
-          <div>
-            <label class="form-label" for="prog-f-limite">Fecha Límite *</label>
-            <input id="prog-f-limite" class="input" type="date" value="${escapeHtml(prog?.Fecha_Limite || '')}" />
-          </div>
-        </div>
-      </div>
-
-      <div class="form-field">
-        <span class="form-label">Campaña Publicitaria</span>
-        <div class="form-grid" style="grid-template-columns: repeat(3, minmax(0, 1fr));">
-          ${[
-            { id: 'pub-historia', label: 'Historia', val: prog?.Pub_Historia || 'Pendiente' },
-            { id: 'pub-feed', label: 'Feed', val: prog?.Pub_Feed || 'Pendiente' },
-            { id: 'pub-video', label: 'Video Promo', val: prog?.Pub_Video_Promo || 'Pendiente' },
-          ]
-            .map(
-              (c) => `
-              <div>
-                <label class="form-hint" for="${c.id}">${c.label}</label>
-                <select id="${c.id}" class="select">
-                  ${ESTADOS_CAMPANA.map((e) => `<option value="${e}" ${c.val === e ? 'selected' : ''}>${e}</option>`).join('')}
-                </select>
-              </div>
-            `
-            )
-            .join('')}
+        <div>
+          <label class="form-label" for="prog-f-limite">Fecha Límite *</label>
+          <input id="prog-f-limite" class="input" type="date" value="${escapeHtml(prog?.Fecha_Limite || '')}" />
         </div>
       </div>
 
@@ -5034,7 +5303,7 @@ function openProgramaFormModal(prog = null, onCompleted) {
           <strong style="font-size:var(--text-xs);">Registro rápido de talento</strong>
           <div class="form-grid" style="grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); margin-top:var(--space-2);">
             <input id="inl-tal-nombre" class="input" type="text" placeholder="Nombre completo *" />
-            <select id="inl-tal-tipo" class="select">${TIPOS_TALENTO.map((t) => `<option value="${t}">${t}</option>`).join('')}</select>
+            <select id="inl-tal-tipo" class="select">${TIPOS_TALENTO.map((t) => `<option value="${escapeHtml(t)}">${escapeHtml(t)}</option>`).join('')}</select>
             <input id="inl-tal-tel" class="input" type="tel" placeholder="+58 412-1234567 *" />
             <input id="inl-tal-dec" class="input" type="text" placeholder="Decanato (si aplica)" />
             <input id="inl-tal-car" class="input" type="text" placeholder="Carrera (si aplica)" />
@@ -5050,7 +5319,7 @@ function openProgramaFormModal(prog = null, onCompleted) {
       <div class="form-field">
         <label class="form-label" for="prog-cover-file">Portada (imagen o URL)</label>
         <div style="display:flex; gap:var(--space-3); align-items:center; flex-wrap:wrap;">
-          <img id="prog-cover-preview" src="${escapeHtml(prog?.Imagen_Portada || FALLBACK_COVER_URI)}" alt="Vista previa" style="width:5.5rem; height:3.1rem; object-fit:cover; border-radius:var(--radius-sm); border:1px solid var(--color-border-default);" />
+          <img id="prog-cover-preview" src="${escapeHtml(initialCoverPreview)}" alt="Vista previa" onerror="this.onerror=null;this.src='${FALLBACK_COVER_URI}'" style="width:5.5rem; height:3.1rem; object-fit:cover; border-radius:var(--radius-sm); border:1px solid var(--color-border-default);" />
           <input id="prog-cover-file" type="file" accept="image/*" class="input" style="max-width:16rem;" />
           <input id="prog-cover-url" type="url" class="input" placeholder="o pega URL de portada" value="${escapeHtml(prog?.Imagen_Portada || '')}" style="flex:1;" />
         </div>
@@ -5060,7 +5329,7 @@ function openProgramaFormModal(prog = null, onCompleted) {
         <span class="form-label">Definir Horario (activo solo "Al aire")</span>
         <div style="display:flex; gap:var(--space-2); flex-wrap:wrap;">
           <select id="new-hor-dia" class="select" style="width:auto;">
-            ${DIAS_SEMANA.map((d) => `<option value="${d}">${d}</option>`).join('')}
+            ${DIAS_SEMANA.map((d) => `<option value="${escapeHtml(d)}">${escapeHtml(d)}</option>`).join('')}
           </select>
           <input id="new-hor-hora" class="input" type="text" placeholder="08:00 AM" style="max-width:9rem;" />
           <button type="button" class="btn btn-secondary btn-sm" id="btn-add-hor-draft">+ Agregar bloque</button>
@@ -5092,7 +5361,8 @@ function openProgramaFormModal(prog = null, onCompleted) {
     onMount: (panel, close) => {
       const form = panel.querySelector('#programa-crud-form');
       const errEl = panel.querySelector('#prog-form-error');
-      const catSel = panel.querySelector('#prog-categoria');
+      const tipoSel = panel.querySelector('#prog-tipo');
+      const tipoDot = panel.querySelector('#prog-tipo-color-dot');
       const fechasWrap = panel.querySelector('#prog-fechas-wrap');
       const horariosBox = panel.querySelector('#prog-horarios-box');
       const locListEl = panel.querySelector('#loc-checkboxes');
@@ -5100,7 +5370,10 @@ function openProgramaFormModal(prog = null, onCompleted) {
       const inlineBox = panel.querySelector('#inline-talento-box');
 
       const syncConditionals = () => {
-        fechasWrap.style.display = catSel.value === 'Programación Especial' ? 'grid' : 'none';
+        const currentTipos = getTiposProgramaList(getState());
+        const tipoVal = tipoSel.value;
+        tipoDot.style.backgroundColor = getProgramTypeColor(tipoVal, currentTipos);
+        fechasWrap.style.display = isSpecialProgramType(tipoVal) ? 'grid' : 'none';
         horariosBox.style.display = selectedStatus === 'Al aire' ? 'flex' : 'none';
       };
 
@@ -5112,7 +5385,7 @@ function openProgramaFormModal(prog = null, onCompleted) {
         });
       });
 
-      catSel.addEventListener('change', syncConditionals);
+      tipoSel.addEventListener('change', syncConditionals);
       syncConditionals();
 
       const bindLocutorCheckboxes = () => {
@@ -5221,6 +5494,9 @@ function openProgramaFormModal(prog = null, onCompleted) {
         event.preventDefault();
         errEl.hidden = true;
         const saveBtn = panel.querySelector('#btn-save-programa');
+        const tipoVal = tipoSel.value;
+        const isSpecial = isSpecialProgramType(tipoVal);
+        const rawCoverUrl = panel.querySelector('#prog-cover-url').value.trim();
 
         const draft = {
           ID_Programa: prog?.ID_Programa || '',
@@ -5228,18 +5504,23 @@ function openProgramaFormModal(prog = null, onCompleted) {
           Descripcion: panel.querySelector('#prog-desc').value.trim(),
           Locutores: joinEnumList(Array.from(selectedLocutores)),
           Estatus: selectedStatus,
-          Imagen_Portada: panel.querySelector('#prog-cover-url').value.trim(),
+          Imagen_Portada: rawCoverUrl,
           Observaciones_Motivo: panel.querySelector('#prog-obs').value.trim(),
-          Tipo_Programa: panel.querySelector('#prog-tipo').value,
-          Categoria: catSel.value,
-          Fecha_Inicio: catSel.value === 'Programación Especial' ? panel.querySelector('#prog-f-inicio').value : '',
-          Fecha_Limite: catSel.value === 'Programación Especial' ? panel.querySelector('#prog-f-limite').value : '',
-          Pub_Historia: panel.querySelector('#pub-historia').value,
-          Pub_Feed: panel.querySelector('#pub-feed').value,
-          Pub_Video_Promo: panel.querySelector('#pub-video').value,
+          Tipo_Programa: tipoVal,
+          Categoria: isSpecial ? 'Programación Especial' : 'Diario / Rotativo',
+          Fecha_Inicio: isSpecial ? panel.querySelector('#prog-f-inicio').value : '',
+          Fecha_Limite: isSpecial ? panel.querySelector('#prog-f-limite').value : '',
+          Pub_Historia: prog?.Pub_Historia || '',
+          Pub_Feed: prog?.Pub_Feed || '',
+          Pub_Video_Promo: prog?.Pub_Video_Promo || '',
         };
 
-        const check = validatePrograma(draft);
+        const check = validatePrograma({
+          ...draft,
+          Pub_Historia: ESTADOS_CAMPANA.includes(draft.Pub_Historia) ? draft.Pub_Historia : 'Pendiente',
+          Pub_Feed: ESTADOS_CAMPANA.includes(draft.Pub_Feed) ? draft.Pub_Feed : 'Pendiente',
+          Pub_Video_Promo: ESTADOS_CAMPANA.includes(draft.Pub_Video_Promo) ? draft.Pub_Video_Promo : 'Pendiente',
+        });
         if (!check.valid) {
           errEl.textContent = Object.values(check.errors)[0];
           errEl.hidden = false;
@@ -5248,15 +5529,26 @@ function openProgramaFormModal(prog = null, onCompleted) {
 
         saveBtn.disabled = true;
         try {
+          let resolvedPreviewUrl =
+            rawCoverUrl === prog?.Imagen_Portada ? prog?.Imagen_Portada_Url || '' : '';
           if (pendingCoverFile) {
             const uploaded = await uploadCover(pendingCoverFile);
-            if (uploaded?.url) draft.Imagen_Portada = uploaded.url;
+            if (uploaded?.url) {
+              draft.Imagen_Portada = uploaded.url;
+              resolvedPreviewUrl = uploaded.url;
+            }
+          } else if (/^(https?:\/\/|data:image\/)/i.test(rawCoverUrl)) {
+            resolvedPreviewUrl = rawCoverUrl;
           }
+
           if (!draft.ID_Programa) {
             draft.ID_Programa = generateNextId('PROG', getState().data.PROGRAMAS, 'ID_Programa');
           }
           const savedProg = await saveRecord('PROGRAMAS', draft);
-          const finalProg = savedProg?.ID_Programa ? savedProg : draft;
+          const finalProg = {
+            ...(savedProg?.ID_Programa ? savedProg : draft),
+            ...(resolvedPreviewUrl ? { Imagen_Portada_Url: resolvedPreviewUrl } : {}),
+          };
           dispatch({ type: 'UPSERT_RECORD', entity: 'PROGRAMAS', record: finalProg, idField: 'ID_Programa' });
 
           for (const remId of removedHorarioIds) {
@@ -5304,39 +5596,50 @@ async function handleDeletePrograma(prog, onDone) {
   }
 }
 function mountProgramasScreen(container, state, options = {}) {
-  if (options.selectedId !== undefined) uiState.selectedId = options.selectedId;
-  else if (state.selectedId) uiState.selectedId = state.selectedId;
+  const focusId = options.programId ?? options.selectedId ?? state?.selectedId;
+  if (focusId) {
+    programasUiState.selectedId = focusId;
+  } else if (options.focusContainer || options.selectedId === null) {
+    programasUiState.selectedId = null;
+  }
 
   const paint = () => {
-    const all = selectProgramasEnriquecidos();
-    const filtered = filterProgramas(all);
-    const activeProg = uiState.selectedId ? all.find((p) => p.ID_Programa === uiState.selectedId) : null;
+    const currentState = getState();
+    const tiposPrograma = getTiposProgramaList(currentState);
+    const all = selectProgramasEnriquecidos(currentState);
+    const filtered = filterProgramas(all, tiposPrograma);
+    const activeProg = programasUiState.selectedId
+      ? all.find((p) => p.ID_Programa === programasUiState.selectedId)
+      : null;
 
     if (activeProg) {
-      renderProgramaDetailView(container, activeProg, all.length);
+      renderProgramaDetailView(container, activeProg, all.length, tiposPrograma);
       container.querySelector('#btn-back-grid')?.addEventListener('click', () => {
-        uiState.selectedId = null;
+        programasUiState.selectedId = null;
         paint();
       });
       container.querySelector('#btn-prog-prev')?.addEventListener('click', () => {
         const idx = all.findIndex((p) => p.ID_Programa === activeProg.ID_Programa);
-        uiState.selectedId = all[(idx - 1 + all.length) % all.length].ID_Programa;
+        programasUiState.selectedId = all[(idx - 1 + all.length) % all.length].ID_Programa;
         paint();
       });
       container.querySelector('#btn-prog-next')?.addEventListener('click', () => {
         const idx = all.findIndex((p) => p.ID_Programa === activeProg.ID_Programa);
-        uiState.selectedId = all[(idx + 1) % all.length].ID_Programa;
+        programasUiState.selectedId = all[(idx + 1) % all.length].ID_Programa;
         paint();
       });
       container.querySelectorAll('[data-goto-talento]').forEach((btn) => {
-        btn.addEventListener('click', () => navigate('talentos', { selectedId: btn.dataset.gotoTalento, focusContainer: true }));
+        btn.addEventListener('click', () => {
+          const id = btn.dataset.gotoTalento;
+          navigate('talentos', { talentId: id, selectedId: id, focusContainer: true });
+        });
       });
     } else {
-      renderProgramasGridView(container, filtered, uiState);
+      renderProgramasGridView(container, filtered, programasUiState, tiposPrograma);
 
       const searchEl = container.querySelector('#prog-search');
       searchEl?.addEventListener('input', (e) => {
-        uiState.search = e.target.value;
+        programasUiState.search = e.target.value;
         const pos = e.target.selectionStart;
         paint();
         const next = container.querySelector('#prog-search');
@@ -5346,23 +5649,23 @@ function mountProgramasScreen(container, state, options = {}) {
         }
       });
       container.querySelector('#prog-status-filter')?.addEventListener('change', (e) => {
-        uiState.statusFilter = e.target.value;
+        programasUiState.statusFilter = e.target.value;
         paint();
       });
-      container.querySelector('#prog-cat-filter')?.addEventListener('change', (e) => {
-        uiState.catFilter = e.target.value;
+      container.querySelector('#prog-tipo-filter')?.addEventListener('change', (e) => {
+        programasUiState.tipoFilter = e.target.value;
         paint();
       });
       container.querySelector('#btn-new-programa')?.addEventListener('click', () => {
         openProgramaFormModal(null, (id) => {
-          uiState.selectedId = id;
+          programasUiState.selectedId = id;
           paint();
         });
       });
       container.querySelectorAll('[data-open-prog]').forEach((card) => {
         card.addEventListener('click', (e) => {
           if (e.target.closest('[data-no-open]')) return;
-          uiState.selectedId = card.dataset.openProg;
+          programasUiState.selectedId = card.dataset.openProg;
           paint();
         });
       });
@@ -5380,7 +5683,7 @@ function mountProgramasScreen(container, state, options = {}) {
         const target = all.find((p) => p.ID_Programa === btn.dataset.delProg);
         if (target) {
           handleDeletePrograma(target, () => {
-            uiState.selectedId = null;
+            programasUiState.selectedId = null;
             paint();
           });
         }
@@ -5711,10 +6014,18 @@ function renderTiposCard(tipos) {
     ? tipos
         .map((t) => {
           const isActive = String(t.Activo || 'SI').toUpperCase() !== 'NO' && String(t.Activo).toLowerCase() !== 'false';
+          const rawColor = String(t.Color || '').trim();
+          const color = /^#[0-9A-Fa-f]{6}$/.test(rawColor) ? rawColor : '#64748B';
           return `
             <tr>
               <td><code>${escapeHtml(t.ID_Tipo)}</code></td>
               <td><strong>${escapeHtml(t.Nombre_Tipo)}</strong></td>
+              <td>
+                <span class="tipo-color-pill" style="--pill-color:${escapeHtml(color)};">
+                  <span class="tipo-color-dot" style="background-color:${escapeHtml(color)};"></span>
+                  <code>${escapeHtml(color.toUpperCase())}</code>
+                </span>
+              </td>
               <td>
                 <span class="badge ${isActive ? 'badge--aire' : 'badge--fuera'}">${isActive ? 'Activo' : 'Inactivo'}</span>
               </td>
@@ -5726,7 +6037,7 @@ function renderTiposCard(tipos) {
           `;
         })
         .join('')
-    : '<tr><td colspan="4" class="form-hint">No hay tipos de programa configurados.</td></tr>';
+    : '<tr><td colspan="5" class="form-hint">No hay tipos de programa configurados.</td></tr>';
 
   return `
     <section class="card">
@@ -5739,7 +6050,7 @@ function renderTiposCard(tipos) {
       </div>
       <div class="table-wrap">
         <table class="table">
-          <thead><tr><th>ID</th><th>Nombre</th><th>Estado</th><th></th></tr></thead>
+          <thead><tr><th>ID</th><th>Nombre</th><th>Color</th><th>Estado</th><th></th></tr></thead>
           <tbody>${rows}</tbody>
         </table>
       </div>
@@ -5801,9 +6112,12 @@ function renderConfiguracionView(container, tipos, catalogo) {
 
 
 
+
 function openTipoModal(existing = null, onDone) {
   const isEdit = Boolean(existing?.ID_Tipo);
   const currentActivo = existing ? String(existing.Activo || 'SI').toUpperCase() !== 'NO' : true;
+  const rawColor = String(existing?.Color || '').trim();
+  const initialColor = /^#[0-9A-Fa-f]{6}$/.test(rawColor) ? rawColor.toUpperCase() : '#208CE0';
 
   openModal({
     title: isEdit ? `Editar Tipo (${existing.ID_Tipo})` : 'Nuevo Tipo de Programa',
@@ -5812,6 +6126,13 @@ function openTipoModal(existing = null, onDone) {
         <div class="form-field">
           <label class="form-label" for="tipo-nombre">Nombre del Tipo *</label>
           <input id="tipo-nombre" class="input" type="text" required placeholder="Ej. Informativo, Cultural, Deportivo" value="${escapeHtml(existing?.Nombre_Tipo || '')}" />
+        </div>
+        <div class="form-field">
+          <label class="form-label" for="tipo-color-hex">Color del Tipo *</label>
+          <div class="tipo-color-input-row">
+            <input id="tipo-color-picker" type="color" class="tipo-color-picker" value="${escapeHtml(initialColor)}" aria-label="Selector de color" />
+            <input id="tipo-color-hex" class="input" type="text" maxlength="7" placeholder="#208CE0" value="${escapeHtml(initialColor)}" />
+          </div>
         </div>
         <div class="form-field">
           <label class="form-label" for="tipo-activo">Estado</label>
@@ -5830,24 +6151,39 @@ function openTipoModal(existing = null, onDone) {
     onMount: (panel, close) => {
       const form = panel.querySelector('#tipo-form');
       const errEl = panel.querySelector('#tipo-err');
+      const pickerEl = panel.querySelector('#tipo-color-picker');
+      const hexEl = panel.querySelector('#tipo-color-hex');
       panel.querySelector('[data-modal-close]')?.addEventListener('click', close);
+
+      pickerEl?.addEventListener('input', () => {
+        hexEl.value = pickerEl.value.toUpperCase();
+      });
+      hexEl?.addEventListener('input', () => {
+        const val = hexEl.value.trim();
+        if (/^#[0-9A-Fa-f]{6}$/.test(val)) {
+          pickerEl.value = val;
+        }
+      });
 
       form.addEventListener('submit', async (event) => {
         event.preventDefault();
         const nombre = panel.querySelector('#tipo-nombre').value.trim();
-        if (!nombre) {
-          errEl.textContent = 'El nombre del tipo es obligatorio.';
-          errEl.hidden = false;
-          return;
-        }
+        const color = hexEl.value.trim().toUpperCase();
         const record = {
           ID_Tipo: existing?.ID_Tipo || generateNextId('TIPO', getState().data.CONFIG_TIPOS_PROGRAMA, 'ID_Tipo'),
           Nombre_Tipo: nombre,
+          Color: color,
           Activo: panel.querySelector('#tipo-activo').value,
         };
+        const check = validateTipoPrograma(record);
+        if (!check.valid) {
+          errEl.textContent = Object.values(check.errors)[0];
+          errEl.hidden = false;
+          return;
+        }
         try {
           const saved = await saveRecord('CONFIG_TIPOS_PROGRAMA', record);
-          const finalRec = saved?.ID_Tipo ? saved : record;
+          const finalRec = saved?.ID_Tipo ? { ...record, ...saved } : record;
           dispatch({ type: 'UPSERT_RECORD', entity: 'CONFIG_TIPOS_PROGRAMA', record: finalRec, idField: 'ID_Tipo' });
           showToast({ message: 'Tipo de programa guardado.', type: 'success' });
           close();
