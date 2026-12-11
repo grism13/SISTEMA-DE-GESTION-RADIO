@@ -1,124 +1,328 @@
-import { DIAS_SEMANA, escapeHtml, getStatusBadgeClass, timeToMinutes } from '../../core/formatters.js';
+import { escapeHtml, formatDateShort } from '../../core/formatters.js';
 
-function groupAndSortByDay(horarios) {
-  const byDay = new Map(DIAS_SEMANA.map((d) => [d, []]));
-  for (const h of horarios) {
-    if (byDay.has(h.Dia_Semana)) {
-      byDay.get(h.Dia_Semana).push(h);
-    }
-  }
-  for (const list of byDay.values()) {
-    list.sort((a, b) => timeToMinutes(a.Hora_Emision) - timeToMinutes(b.Hora_Emision));
-  }
-  return byDay;
+const HOUR_HEIGHT_PX = 56;
+
+function formatHourAxisLabel(hour24) {
+  const period = hour24 >= 12 ? 'PM' : 'AM';
+  const h12 = hour24 % 12 === 0 ? 12 : hour24 % 12;
+  return `${String(h12).padStart(2, '0')}:00 ${period}`;
 }
 
-function renderSlotCard(h) {
-  const progName = h.programa?.Nombre_Programa || h.ID_Programa;
-  const estatus = h.programa?.Estatus || 'Pendientes';
+function renderLegend(tiposPrograma) {
+  const activeTipos = (tiposPrograma || []).filter((t) => {
+    const act = String(t?.Activo ?? 'SI').trim().toUpperCase();
+    return act !== 'NO' && act !== 'FALSE';
+  });
+  if (!activeTipos.length) return '';
   return `
-    <article class="horario-slot ${h.hasCollision ? 'is-collision' : ''}">
-      <div class="horario-slot-time">${escapeHtml(h.Hora_Emision)} ${h.hasCollision ? '· ⚠ Choque' : ''}</div>
-      <div class="horario-slot-prog">${escapeHtml(progName)}</div>
-      <div class="horario-slot-actions">
-        <span class="badge ${getStatusBadgeClass(estatus)}" style="font-size:0.65rem; padding:0.1rem 0.45rem;">${escapeHtml(estatus)}</span>
-        <div style="display:flex; gap:0.25rem;">
-          <button type="button" class="btn btn-ghost btn-sm" data-edit-hor="${escapeHtml(h.ID_Horario)}" title="Editar">✎</button>
-          <button type="button" class="btn btn-ghost btn-sm" data-del-hor="${escapeHtml(h.ID_Horario)}" title="Eliminar">✕</button>
-        </div>
-      </div>
-    </article>
+    <div class="horarios-legend" aria-label="Leyenda de tipos de programa">
+      ${activeTipos
+        .map((t) => {
+          const rawColor = String(t?.Color || '').trim();
+          const color = /^#[0-9A-Fa-f]{6}$/.test(rawColor) ? rawColor : '#64748B';
+          return `
+            <span class="horarios-legend-item">
+              <span class="horarios-legend-dot" style="background-color:${escapeHtml(color)};"></span>
+              <span>${escapeHtml(t.Nombre_Tipo)}</span>
+            </span>
+          `;
+        })
+        .join('')}
+    </div>
   `;
 }
 
-function renderGridMode(byDay) {
-  const cols = DIAS_SEMANA.map((dia) => {
-    const items = byDay.get(dia) || [];
-    return `
-      <section class="parrilla-col">
-        <header class="parrilla-col-header">
-          <span>${escapeHtml(dia)}</span>
-          <span class="badge badge--info">${items.length}</span>
-        </header>
-        ${items.length ? items.map(renderSlotCard).join('') : '<p class="form-hint">Sin emisiones</p>'}
-      </section>
-    `;
+function renderWeekView(model) {
+  const { weekDays, startHour, endHour, nowMinutes, todayIso } = model.weekData;
+  const totalHours = endHour - startHour + 1;
+  const totalHeight = totalHours * HOUR_HEIGHT_PX;
+
+  const headerHtml = `
+    <div class="gcal-week-header">
+      <div class="gcal-time-corner"></div>
+      ${weekDays
+        .map(
+          (d) => `
+          <div class="gcal-day-header ${d.isToday ? 'is-today' : ''}">
+            <span class="gcal-day-name">${escapeHtml(d.shortName)}</span>
+            <span class="gcal-day-num">${d.dayNumber}</span>
+          </div>
+        `
+        )
+        .join('')}
+    </div>
+  `;
+
+  const timeLabelsHtml = Array.from({ length: totalHours }, (_, i) => {
+    const hour24 = startHour + i;
+    const topPx = i * HOUR_HEIGHT_PX;
+    return `<div class="gcal-time-label" style="top:${topPx}px;">${escapeHtml(formatHourAxisLabel(hour24))}</div>`;
   }).join('');
 
-  return `<div class="parrilla-grid">${cols}</div>`;
-}
+  const dayColumnsHtml = weekDays
+    .map((d) => {
+      const hourSlots = Array.from({ length: totalHours }, (_, i) => {
+        const hour24 = startHour + i;
+        const topPx = i * HOUR_HEIGHT_PX;
+        return `<div class="gcal-hour-slot" style="top:${topPx}px; height:${HOUR_HEIGHT_PX}px;" data-quick-day="${escapeHtml(d.dayName)}" data-quick-time="${escapeHtml(formatHourAxisLabel(hour24))}" title="Agregar horario el ${escapeHtml(d.dayName)} a las ${escapeHtml(formatHourAxisLabel(hour24))}"></div>`;
+      }).join('');
 
-function renderListMode(byDay) {
-  const sections = DIAS_SEMANA.map((dia) => {
-    const items = byDay.get(dia) || [];
-    if (items.length === 0) return '';
-    const rows = items
-      .map(
-        (h) => `
-        <tr style="${h.hasCollision ? 'background:var(--color-status-pendiente-bg);' : ''}">
-          <td><strong>${escapeHtml(h.Hora_Emision)}</strong></td>
-          <td>${escapeHtml(h.programa?.Nombre_Programa || h.ID_Programa)}</td>
-          <td>${h.hasCollision ? '<span class="badge badge--pendiente">Choque horario</span>' : '<span class="badge badge--aire">OK</span>'}</td>
-          <td style="text-align:right;">
-            <button type="button" class="btn btn-secondary btn-sm" data-edit-hor="${escapeHtml(h.ID_Horario)}">Editar</button>
-            <button type="button" class="btn btn-danger btn-sm" data-del-hor="${escapeHtml(h.ID_Horario)}">Eliminar</button>
-          </td>
-        </tr>
-      `
-      )
-      .join('');
+      const showNowLine =
+        d.dateIso === todayIso &&
+        nowMinutes >= startHour * 60 &&
+        nowMinutes <= (endHour + 1) * 60;
+      const nowTopPx = showNowLine ? ((nowMinutes - startHour * 60) / 60) * HOUR_HEIGHT_PX : 0;
 
-    return `
-      <section class="card" style="margin-bottom:var(--space-4);">
-        <div class="card-header">
-          <h3 class="card-title">${escapeHtml(dia)} (${items.length})</h3>
+      const eventsHtml = d.events
+        .map((ev) => {
+          const topPx = ((ev.startMin - startHour * 60) / 60) * HOUR_HEIGHT_PX;
+          const heightPx = Math.max((45 / 60) * HOUR_HEIGHT_PX, 36);
+          const colWidth = 100 / ev.totalCols;
+          const leftPct = ev.colIndex * colWidth;
+          const rotTag = ev.isUnconfiguredRotativo ? ' · Rotativo' : '';
+          return `
+            <button
+              type="button"
+              class="gcal-event ${ev.hasCollision ? 'is-collision' : ''}"
+              style="--event-color:${escapeHtml(ev.color)}; top:${topPx}px; height:${heightPx}px; left:calc(${leftPct}% + 2px); width:calc(${colWidth}% - 4px);"
+              data-open-event="${escapeHtml(ev.eventKey)}"
+              title="${escapeHtml(ev.hora)} — ${escapeHtml(ev.programName)}"
+            >
+              <span class="gcal-event-time">
+                <span>${escapeHtml(ev.hora)}${escapeHtml(rotTag)}</span>
+                ${ev.hasCollision ? '<span class="gcal-event-conflict">⚠ Choque</span>' : ''}
+              </span>
+              <span class="gcal-event-title">${escapeHtml(ev.programName)}</span>
+              ${ev.mainLocutor ? `<span class="gcal-event-sub">${escapeHtml(ev.mainLocutor)}</span>` : ''}
+            </button>
+          `;
+        })
+        .join('');
+
+      return `
+        <div class="gcal-day-col ${d.isToday ? 'is-today' : ''}" style="height:${totalHeight}px;">
+          ${hourSlots}
+          ${showNowLine ? `<div class="gcal-now-line" style="top:${nowTopPx}px;"></div>` : ''}
+          ${eventsHtml}
         </div>
-        <div class="table-wrap">
-          <table class="table">
-            <thead><tr><th>Hora</th><th>Programa</th><th>Estado</th><th></th></tr></thead>
-            <tbody>${rows}</tbody>
-          </table>
-        </div>
-      </section>
-    `;
-  }).join('');
-
-  return sections || `<section class="empty-state"><h3 class="empty-state-title">Sin horarios</h3><p class="empty-state-desc">No hay bloques registrados con el filtro actual.</p></section>`;
-}
-
-export function renderHorariosView(container, horarios, programas, uiState, totalCollisions) {
-  const byDay = groupAndSortByDay(horarios);
-  const progOptions = programas
-    .map((p) => `<option value="${escapeHtml(p.ID_Programa)}" ${uiState.progFilter === p.ID_Programa ? 'selected' : ''}>${escapeHtml(p.Nombre_Programa)}</option>`)
+      `;
+    })
     .join('');
 
-  container.innerHTML = `
-    <div class="horarios-toolbar">
-      <div class="horarios-controls">
-        <select id="hor-prog-filter" class="select" aria-label="Filtrar por programa">
-          <option value="">Todos los programas</option>
-          ${progOptions}
-        </select>
-        <label class="locutor-check-item" style="cursor:pointer;">
-          <input id="hor-only-collisions" type="checkbox" ${uiState.onlyCollisions ? 'checked' : ''} />
-          <span>Solo choques</span>
-        </label>
-        <div class="segmented-group" style="display:inline-flex;">
-          <button type="button" class="segmented-btn ${uiState.viewMode === 'grid' ? 'is-selected' : ''}" data-view-mode="grid">Parrilla</button>
-          <button type="button" class="segmented-btn ${uiState.viewMode === 'list' ? 'is-selected' : ''}" data-view-mode="list">Lista por día</button>
+  return `
+    <div class="gcal-week-wrap">
+      <div class="gcal-week-scroll">
+        <div class="gcal-week-inner">
+          ${headerHtml}
+          <div class="gcal-week-body">
+            <div class="gcal-time-axis" style="height:${totalHeight}px;">
+              ${timeLabelsHtml}
+            </div>
+            ${dayColumnsHtml}
+          </div>
         </div>
       </div>
-      <button type="button" class="btn btn-primary" id="btn-quick-horarios">+ Carga Rápida</button>
     </div>
+  `;
+}
 
-    ${
-      totalCollisions > 0
-        ? `<div class="horarios-collision-banner" role="alert">
-            <span>Se detectaron <strong>${totalCollisions}</strong> bloque(s) con choque de horario (mismo día y hora).</span>
-          </div>`
-        : ''
-    }
+function renderMonthView(model) {
+  const weekdays = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
+  const maxVisible = 3;
 
-    ${uiState.viewMode === 'grid' ? renderGridMode(byDay) : renderListMode(byDay)}
+  const cellsHtml = model.monthData.cells
+    .map((cell) => {
+      const visible = cell.events.slice(0, maxVisible);
+      const hiddenCount = cell.events.length - visible.length;
+      const pillsHtml = visible
+        .map(
+          (ev) => `
+          <button
+            type="button"
+            class="gcal-month-pill ${ev.hasCollision ? 'is-collision' : ''}"
+            style="--event-color:${escapeHtml(ev.color)};"
+            data-open-event="${escapeHtml(ev.eventKey)}"
+            title="${escapeHtml(ev.hora)} — ${escapeHtml(ev.programName)}"
+          >
+            <span class="gcal-month-pill-time">${escapeHtml(ev.hora.replace(/\s+(AM|PM)$/, '$1'))}</span>
+            <span class="gcal-month-pill-name">${escapeHtml(ev.programName)}</span>
+          </button>
+        `
+        )
+        .join('');
+
+      return `
+        <div
+          class="gcal-month-cell ${cell.isOutside ? 'is-outside' : ''} ${cell.isToday ? 'is-today' : ''}"
+          data-quick-day="${escapeHtml(cell.dayName)}"
+          data-cell-date="${escapeHtml(cell.dateIso)}"
+        >
+          <div class="gcal-month-cell-top">
+            <button
+              type="button"
+              class="gcal-month-day-btn"
+              data-jump-week="${escapeHtml(cell.dateIso)}"
+              title="Ver semana del ${escapeHtml(formatDateShort(cell.dateIso))}"
+            >${cell.dayNumber}</button>
+            ${cell.hasCollision ? '<span style="font-size:0.68rem; color:#b91c1c; font-weight:700;" title="Choque de horario">⚠</span>' : ''}
+          </div>
+          ${pillsHtml}
+          ${
+            hiddenCount > 0
+              ? `<button type="button" class="gcal-month-more" data-open-day="${escapeHtml(cell.dateIso)}">+${hiddenCount} más</button>`
+              : ''
+          }
+        </div>
+      `;
+    })
+    .join('');
+
+  return `
+    <div class="gcal-month-wrap">
+      <div class="gcal-month-weekdays">
+        ${weekdays.map((w) => `<div class="gcal-month-weekday">${w}</div>`).join('')}
+      </div>
+      <div class="gcal-month-grid">
+        ${cellsHtml}
+      </div>
+    </div>
+  `;
+}
+
+function renderYearView(model) {
+  const shortWeekdays = ['L', 'M', 'M', 'J', 'V', 'S', 'D'];
+  return `
+    <div class="gcal-year-grid">
+      ${model.yearData.months
+        .map(
+          (m) => `
+          <section class="gcal-mini-month">
+            <button type="button" class="gcal-mini-month-title" data-jump-month="${m.monthIndex}">
+              ${escapeHtml(m.monthName)}
+            </button>
+            <div class="gcal-mini-grid">
+              ${shortWeekdays.map((w) => `<span class="gcal-mini-wd">${w}</span>`).join('')}
+              ${m.cells
+                .map((c) => {
+                  if (!c) return '<span></span>';
+                  const classes = [
+                    'gcal-mini-day',
+                    c.isToday ? 'is-today' : '',
+                    c.hasRotativoOrSpecial ? 'is-rotativo' : '',
+                  ]
+                    .filter(Boolean)
+                    .join(' ');
+                  return `
+                    <button
+                      type="button"
+                      class="${classes}"
+                      data-jump-week="${escapeHtml(c.dateIso)}"
+                      title="${escapeHtml(formatDateShort(c.dateIso))}${c.eventCount ? ` · ${c.eventCount} emisión(es)` : ''}"
+                    >
+                      <span>${c.dayNumber}</span>
+                      ${c.eventCount > 0 ? '<span class="gcal-mini-day-dot"></span>' : ''}
+                    </button>
+                  `;
+                })
+                .join('')}
+            </div>
+          </section>
+        `
+        )
+        .join('')}
+    </div>
+  `;
+}
+
+export function renderHorariosView(container, model) {
+  const {
+    uiState,
+    rangeTitle,
+    onAirProgramas,
+    tiposPrograma,
+    categoriasPrograma,
+    weekCollisions,
+  } = model;
+
+  const progOptions = onAirProgramas
+    .map(
+      (p) =>
+        `<option value="${escapeHtml(p.ID_Programa)}" ${uiState.progFilter === p.ID_Programa ? 'selected' : ''}>${escapeHtml(p.Nombre_Programa)}</option>`
+    )
+    .join('');
+
+  const tipoOptions = (tiposPrograma || [])
+    .map((t) => String(t?.Nombre_Tipo || '').trim())
+    .filter(Boolean)
+    .map(
+      (tipo) =>
+        `<option value="${escapeHtml(tipo)}" ${uiState.tipoFilter === tipo ? 'selected' : ''}>${escapeHtml(tipo)}</option>`
+    )
+    .join('');
+
+  const categoriaOptions = (categoriasPrograma || [])
+    .map((c) => String(c?.Nombre_Categoria || '').trim())
+    .filter(Boolean)
+    .map(
+      (cat) =>
+        `<option value="${escapeHtml(cat)}" ${uiState.categoriaFilter === cat ? 'selected' : ''}>${escapeHtml(cat)}</option>`
+    )
+    .join('');
+
+  const bodyHtml =
+    uiState.viewMode === 'month'
+      ? renderMonthView(model)
+      : uiState.viewMode === 'year'
+        ? renderYearView(model)
+        : renderWeekView(model);
+
+  container.innerHTML = `
+    <div class="horarios-calendar-shell">
+      <div class="horarios-toolbar">
+        <div class="horarios-nav-group">
+          <button type="button" class="btn btn-secondary btn-sm" id="cal-btn-today">Hoy</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="cal-btn-prev" aria-label="Anterior">&lt;</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="cal-btn-next" aria-label="Siguiente">&gt;</button>
+          <h2 class="horarios-range-title">${escapeHtml(rangeTitle)}</h2>
+        </div>
+
+        <div class="horarios-controls">
+          <div class="segmented-group" style="display:inline-flex;">
+            <button type="button" class="segmented-btn ${uiState.viewMode === 'week' ? 'is-selected' : ''}" data-cal-view="week">Semana</button>
+            <button type="button" class="segmented-btn ${uiState.viewMode === 'month' ? 'is-selected' : ''}" data-cal-view="month">Mes</button>
+            <button type="button" class="segmented-btn ${uiState.viewMode === 'year' ? 'is-selected' : ''}" data-cal-view="year">Año</button>
+          </div>
+          <button type="button" class="btn btn-primary" id="btn-new-horario">+ Nuevo Horario</button>
+        </div>
+      </div>
+
+      <div class="horarios-filters-bar">
+        <div class="horarios-filters-inputs">
+          <select id="hor-prog-filter" class="select" aria-label="Filtrar por programa">
+            <option value="">Todos los programas (Al aire)</option>
+            ${progOptions}
+          </select>
+          <select id="hor-tipo-filter" class="select" aria-label="Filtrar por tipo de programa">
+            <option value="">Todos los tipos</option>
+            ${tipoOptions}
+          </select>
+          <select id="hor-categoria-filter" class="select" aria-label="Filtrar por categoría">
+            <option value="">Todas las categorías</option>
+            ${categoriaOptions}
+          </select>
+        </div>
+
+        <div style="display:flex; align-items:center; gap:var(--space-3); flex-wrap:wrap;">
+          ${
+            uiState.viewMode === 'week' && weekCollisions > 0
+              ? `<span class="horarios-collision-pill" role="status">⚠ ${weekCollisions} choque(s) esta semana</span>`
+              : ''
+          }
+          ${renderLegend(tiposPrograma)}
+        </div>
+      </div>
+
+      ${bodyHtml}
+    </div>
   `;
 }

@@ -245,3 +245,233 @@ function parseDataUrl_(dataUrl, fallbackMime) {
 function sanitizeFileName_(name) {
   return String(name || 'portada.png').replace(/[^a-zA-Z0-9._-]/g, '_');
 }
+
+/* --- Gestión de carpetas y material audiovisual en Material_Redes_Programas/ --- */
+
+var REDES_FOLDER_NAME_ = 'Material_Redes_Programas';
+
+function getRedesRootFolder_(createIfMissing) {
+  var shouldCreate = createIfMissing !== false;
+  var ss = getTargetSpreadsheet_();
+  var parentFolders = getSpreadsheetParentFolders_(ss);
+
+  for (var i = 0; i < parentFolders.length; i += 1) {
+    var inParent = parentFolders[i].getFoldersByName(REDES_FOLDER_NAME_);
+    while (inParent.hasNext()) {
+      var candidate = inParent.next();
+      if (!candidate.isTrashed()) return candidate;
+    }
+  }
+
+  var globalMatches = DriveApp.getFoldersByName(REDES_FOLDER_NAME_);
+  while (globalMatches.hasNext()) {
+    var globalCandidate = globalMatches.next();
+    if (!globalCandidate.isTrashed()) return globalCandidate;
+  }
+
+  if (!shouldCreate) return null;
+
+  return parentFolders.length > 0
+    ? parentFolders[0].createFolder(REDES_FOLDER_NAME_)
+    : DriveApp.createFolder(REDES_FOLDER_NAME_);
+}
+
+function isValidDriveFolder_(folderId) {
+  var cleanId = String(folderId || '').trim();
+  if (!cleanId) return null;
+  try {
+    var folder = DriveApp.getFolderById(cleanId);
+    if (folder && !folder.isTrashed()) return folder;
+  } catch (ignoreErr) {
+    return null;
+  }
+  return null;
+}
+
+function sanitizeRedesFolderName_(name) {
+  return String(name || '')
+    .replace(/[\\/:*?"<>|\r\n]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function findControlRedesRowByPrograma_(ss, idPrograma) {
+  var targetId = String(idPrograma || '').trim();
+  if (!targetId) return null;
+  var rows = readSheetObjects_(ss, 'CONTROL_REDES');
+  for (var i = 0; i < rows.length; i += 1) {
+    if (String(rows[i].ID_Programa || '').trim() === targetId) {
+      return rows[i];
+    }
+  }
+  return null;
+}
+
+function resolveProgramaNameById_(ss, idPrograma) {
+  var targetId = String(idPrograma || '').trim();
+  if (!targetId) return '';
+  var rows = readSheetObjects_(ss, 'PROGRAMAS');
+  for (var i = 0; i < rows.length; i += 1) {
+    if (String(rows[i].ID_Programa || '').trim() === targetId) {
+      return String(rows[i].Nombre_Programa || '').trim();
+    }
+  }
+  return '';
+}
+
+function buildInitialControlRedesDraft_(idPrograma, folderId, folderUrl) {
+  return {
+    ID_Programa: idPrograma,
+    Foto: 'Sin empezar',
+    Historia_Horario: 'Sin empezar',
+    Post: 'Sin empezar',
+    Video_Promocional: 'Sin empezar',
+    Estado_General: 'Sin empezar',
+    Notas_Pendientes: '',
+    Carpeta_Drive_Id: folderId,
+    Carpeta_Drive_Url: folderUrl,
+    Video_Drive_Url: '',
+  };
+}
+
+function ensureRedesFolderInDrive(payload) {
+  var req = payload || {};
+  var idPrograma = String(req.idPrograma || '').trim();
+  if (!idPrograma) {
+    throw new Error('idPrograma es obligatorio para crear o ubicar la carpeta en Drive.');
+  }
+
+  ensureSchema();
+  var ss = getTargetSpreadsheet_();
+  var existingRow = findControlRedesRowByPrograma_(ss, idPrograma);
+  var folder = existingRow ? isValidDriveFolder_(existingRow.Carpeta_Drive_Id) : null;
+
+  if (!folder) {
+    var rootFolder = getRedesRootFolder_(true);
+    var prefix = idPrograma + ' - ';
+    var subFolders = rootFolder.getFolders();
+    while (subFolders.hasNext()) {
+      var sub = subFolders.next();
+      if (!sub.isTrashed() && String(sub.getName() || '').indexOf(prefix) === 0) {
+        folder = sub;
+        break;
+      }
+    }
+
+    if (!folder) {
+      var nombrePrograma = sanitizeRedesFolderName_(
+        req.nombrePrograma || resolveProgramaNameById_(ss, idPrograma)
+      );
+      var folderTitle = nombrePrograma ? prefix + nombrePrograma : idPrograma;
+      folder = rootFolder.createFolder(folderTitle);
+    }
+  }
+
+  var folderId = folder.getId();
+  var folderUrl = folder.getUrl();
+  var folderName = folder.getName();
+
+  var recordToSave = existingRow
+    ? Object.assign({}, existingRow, {
+        Carpeta_Drive_Id: folderId,
+        Carpeta_Drive_Url: folderUrl,
+      })
+    : buildInitialControlRedesDraft_(idPrograma, folderId, folderUrl);
+
+  var savedRecord = dbSaveRecord('CONTROL_REDES', recordToSave);
+
+  return {
+    idPrograma: idPrograma,
+    folderId: folderId,
+    folderUrl: folderUrl,
+    folderName: folderName,
+    record: savedRecord,
+  };
+}
+
+function isVideoFileMeta_(name, mimeType) {
+  var mime = String(mimeType || '').toLowerCase();
+  if (mime.indexOf('video/') === 0) return true;
+  return /\.(mp4|mov|webm|mkv|avi|m4v)$/i.test(String(name || '').trim());
+}
+
+function syncRedesFilesFromDrive(payload) {
+  var req = payload || {};
+  var idPrograma = String(req.idPrograma || '').trim();
+  if (!idPrograma) {
+    throw new Error('idPrograma es obligatorio para sincronizar archivos de Drive.');
+  }
+
+  ensureSchema();
+  var ss = getTargetSpreadsheet_();
+  var existingRow = findControlRedesRowByPrograma_(ss, idPrograma);
+  var folder =
+    isValidDriveFolder_(req.folderId) ||
+    (existingRow ? isValidDriveFolder_(existingRow.Carpeta_Drive_Id) : null);
+
+  if (!folder) {
+    var ensured = ensureRedesFolderInDrive({
+      idPrograma: idPrograma,
+      nombrePrograma: req.nombrePrograma || '',
+    });
+    folder = DriveApp.getFolderById(ensured.folderId);
+    existingRow = ensured.record || findControlRedesRowByPrograma_(ss, idPrograma);
+  }
+
+  var files = [];
+  var fileIter = folder.getFiles();
+  while (fileIter.hasNext()) {
+    var file = fileIter.next();
+    if (file.isTrashed()) continue;
+    var fileName = file.getName();
+    var mimeType = file.getMimeType();
+    var lastUpdatedDate = file.getLastUpdated();
+    files.push({
+      id: file.getId(),
+      name: fileName,
+      mimeType: mimeType,
+      url: file.getUrl(),
+      size: file.getSize(),
+      lastUpdated: lastUpdatedDate ? lastUpdatedDate.toISOString() : '',
+      _ts: lastUpdatedDate ? lastUpdatedDate.getTime() : 0,
+      isVideo: isVideoFileMeta_(fileName, mimeType),
+    });
+  }
+
+  files.sort(function (a, b) {
+    return b._ts - a._ts;
+  });
+
+  var latestVideoUrl = '';
+  for (var i = 0; i < files.length; i += 1) {
+    delete files[i]._ts;
+    if (!latestVideoUrl && files[i].isVideo) {
+      latestVideoUrl = files[i].url;
+    }
+  }
+
+  var folderId = folder.getId();
+  var folderUrl = folder.getUrl();
+  var finalVideoUrl = latestVideoUrl || (existingRow ? String(existingRow.Video_Drive_Url || '').trim() : '');
+
+  var baseRecord = existingRow
+    ? Object.assign({}, existingRow)
+    : buildInitialControlRedesDraft_(idPrograma, folderId, folderUrl);
+
+  baseRecord.Carpeta_Drive_Id = folderId;
+  baseRecord.Carpeta_Drive_Url = folderUrl;
+  if (latestVideoUrl) {
+    baseRecord.Video_Drive_Url = latestVideoUrl;
+  }
+
+  var savedRecord = dbSaveRecord('CONTROL_REDES', baseRecord);
+
+  return {
+    idPrograma: idPrograma,
+    folderId: folderId,
+    folderUrl: folderUrl,
+    videoUrl: finalVideoUrl,
+    files: files,
+    record: savedRecord,
+  };
+}

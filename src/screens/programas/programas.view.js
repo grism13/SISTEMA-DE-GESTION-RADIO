@@ -37,6 +37,34 @@ function renderCategoriaChip(prog, categoriasPrograma) {
   return `<span class="badge badge--info" style="font-weight:500;">${escapeHtml(nombre)}</span>`;
 }
 
+function formatRotativoVigencia(prog, tiposPrograma = [], includeList = false) {
+  const meta = getProgramVisualMeta(prog, tiposPrograma);
+  if (!normalizeTextKey(meta.tipo).includes('rotativo')) return '';
+
+  const fInicio = String(prog?.Fecha_Inicio || '').trim();
+  const fLimite = String(prog?.Fecha_Limite || '').trim();
+  const fechas = String(prog?.Fechas_Especificas || '')
+    .split(',')
+    .map((d) => d.trim())
+    .filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d));
+
+  const parts = [];
+  if (fInicio && fLimite) {
+    parts.push(`Del ${formatDateShort(fInicio)} al ${formatDateShort(fLimite)}`);
+  } else if (fInicio) {
+    parts.push(`Desde ${formatDateShort(fInicio)}`);
+  } else if (fLimite) {
+    parts.push(`Hasta ${formatDateShort(fLimite)}`);
+  }
+
+  if (fechas.length > 0) {
+    const label = fechas.length === 1 ? '1 fecha específica' : `${fechas.length} fechas específicas`;
+    parts.push(includeList ? `${label} (${fechas.map(formatDateShort).join(', ')})` : label);
+  }
+
+  return parts.join(' · ');
+}
+
 function buildCoverImgAttrs(prog) {
   const coverSrc = resolveCoverUrl(prog);
   const fileId = String(prog?.Imagen_Portada_FileId || '').trim();
@@ -55,6 +83,7 @@ function renderProgramaCard(prog, tiposPrograma = [], categoriasPrograma = []) {
   const locutoresText = locutores.length
     ? locutores.map((l) => l.Nombre_Completo).filter(Boolean).join(', ')
     : 'Sin locutores asignados';
+  const vigenciaText = formatRotativoVigencia(prog, tiposPrograma, false);
 
   return `
     <article class="card programa-card hover-lift" data-open-prog="${escapeHtml(prog.ID_Programa)}">
@@ -71,6 +100,7 @@ function renderProgramaCard(prog, tiposPrograma = [], categoriasPrograma = []) {
         </div>
         <h3 class="programa-card-title">${escapeHtml(prog.Nombre_Programa)}</h3>
         <p class="programa-card-desc">${escapeHtml(prog.Descripcion || 'Sin descripción registrada.')}</p>
+        ${vigenciaText ? `<p class="programa-vigencia">${escapeHtml(vigenciaText)}</p>` : ''}
         <p class="form-hint" style="margin-top:auto;"><strong>Locutores:</strong> ${escapeHtml(locutoresText)}</p>
       </div>
       <div class="programa-card-footer" data-no-open>
@@ -229,6 +259,14 @@ export function renderProgramaDetailView(container, prog, totalCount, tiposProgr
             showSpecialDates
               ? `<p class="form-hint"><strong>Vigencia Especial:</strong> ${formatDateShort(prog.Fecha_Inicio)} → ${formatDateShort(prog.Fecha_Limite)}</p>`
               : ''
+          }
+          ${
+            (() => {
+              const rotVigencia = formatRotativoVigencia(prog, tiposPrograma, true);
+              return rotVigencia
+                ? `<p class="form-hint"><strong>Vigencia Rotativa:</strong> ${escapeHtml(rotVigencia)}</p>`
+                : '';
+            })()
           }
         </div>
       </div>

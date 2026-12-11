@@ -62,6 +62,9 @@ var SCHEMA_SPEC_ = {
     'Video_Promocional',
     'Estado_General',
     'Notas_Pendientes',
+    'Carpeta_Drive_Id',
+    'Carpeta_Drive_Url',
+    'Video_Drive_Url',
   ],
 };
 

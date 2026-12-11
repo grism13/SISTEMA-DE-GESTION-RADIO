@@ -72,6 +72,37 @@ function getCategoriasProgramaList(state = getState()) {
   return state?.data?.configCategoriasPrograma || state?.data?.CONFIG_CATEGORIAS_PROGRAMA || [];
 }
 
+function isRotativoProgramType(tipoNombre) {
+  return normalizeTextKey(tipoNombre).includes('rotativo');
+}
+
+function parseFechasEspecificas(raw) {
+  const unique = new Set();
+  for (const part of String(raw || '').split(',')) {
+    const clean = part.trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(clean)) {
+      unique.add(clean);
+    }
+  }
+  return Array.from(unique).sort();
+}
+
+function renderRotativoFechasChips(fechas) {
+  if (!fechas.length) {
+    return '<span class="form-hint">Sin fechas específicas agregadas.</span>';
+  }
+  return fechas
+    .map(
+      (f) => `
+      <span class="rotativo-date-chip">
+        <span>${escapeHtml(f)}</span>
+        <button type="button" class="rotativo-date-chip-rm" data-rm-rot-fecha="${escapeHtml(f)}" aria-label="Quitar fecha ${escapeHtml(f)}">×</button>
+      </span>
+    `
+    )
+    .join('');
+}
+
 function filterProgramas(list, tiposPrograma) {
   const term = programasUiState.search.trim().toLowerCase();
   const tipoFilterNorm = normalizeTextKey(programasUiState.tipoFilter);
@@ -156,8 +187,10 @@ function openProgramaFormModal(prog = null, onCompleted) {
 
   const allCategorias = getCategoriasProgramaList(state);
   const activeCategorias = allCategorias.filter((c) => {
-    const norm = String(c.Activa ?? 'TRUE').trim().toLowerCase();
-    return norm !== 'false' && norm !== 'no' && norm !== '0';
+    if (c?.Activa === true || c?.Activa === 1) return true;
+    if (c?.Activa === false || c?.Activa === 0) return false;
+    const norm = normalizeTextKey(c?.Activa === undefined || c?.Activa === '' ? 'true' : c.Activa);
+    return norm === 'true' || norm === 'si' || norm === '1';
   });
   const matchedCat = allCategorias.find(
     (c) => normalizeTextKey(c.Nombre_Categoria) === normalizeTextKey(prog?.Categoria)
@@ -177,6 +210,7 @@ function openProgramaFormModal(prog = null, onCompleted) {
   const selectedLocutores = new Set(parseEnumList(prog?.Locutores));
   const horariosDraft = (prog?.horarios || []).map((h) => ({ ...h }));
   const removedHorarioIds = [];
+  const fechasEspecificas = parseFechasEspecificas(prog?.Fechas_Especificas);
   let pendingCoverFile = null;
 
   const initialColor = getProgramTypeColor(initialTipo, allTipos);
@@ -244,6 +278,30 @@ function openProgramaFormModal(prog = null, onCompleted) {
         <div>
           <label class="form-label" for="prog-f-limite">Fecha Límite *</label>
           <input id="prog-f-limite" class="input" type="date" value="${escapeHtml(prog?.Fecha_Limite || '')}" />
+        </div>
+      </div>
+
+      <div id="prog-rotativo-vigencia-box" class="rotativo-vigencia-box" style="display:none;">
+        <span class="form-label">Vigencia del Programa Rotativo</span>
+        <div style="display:grid; grid-template-columns: 1fr 1fr; gap: var(--space-3);">
+          <div>
+            <label class="form-label" for="prog-rot-f-inicio">Por periodo — Fecha Inicio</label>
+            <input id="prog-rot-f-inicio" class="input" type="date" value="${escapeHtml(prog?.Fecha_Inicio || '')}" />
+          </div>
+          <div>
+            <label class="form-label" for="prog-rot-f-limite">Por periodo — Fecha Límite</label>
+            <input id="prog-rot-f-limite" class="input" type="date" value="${escapeHtml(prog?.Fecha_Limite || '')}" />
+          </div>
+        </div>
+        <div>
+          <label class="form-label" for="prog-rot-fecha-input">Por fechas específicas</label>
+          <div style="display:flex; gap:var(--space-2); flex-wrap:wrap; align-items:center;">
+            <input id="prog-rot-fecha-input" class="input" type="date" style="max-width:12rem;" />
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-add-rot-fecha">+ Agregar fecha</button>
+          </div>
+          <div id="prog-rot-fechas-chips" class="rotativo-date-chips">
+            ${renderRotativoFechasChips(fechasEspecificas)}
+          </div>
         </div>
       </div>
 
@@ -324,6 +382,9 @@ function openProgramaFormModal(prog = null, onCompleted) {
       const tipoSel = panel.querySelector('#prog-tipo');
       const tipoDot = panel.querySelector('#prog-tipo-color-dot');
       const fechasWrap = panel.querySelector('#prog-fechas-wrap');
+      const rotativoBox = panel.querySelector('#prog-rotativo-vigencia-box');
+      const rotFechasChipsEl = panel.querySelector('#prog-rot-fechas-chips');
+      const rotFechaInputEl = panel.querySelector('#prog-rot-fecha-input');
       const horariosBox = panel.querySelector('#prog-horarios-box');
       const locListEl = panel.querySelector('#loc-checkboxes');
       const locSearchEl = panel.querySelector('#loc-search');
@@ -334,8 +395,35 @@ function openProgramaFormModal(prog = null, onCompleted) {
         const tipoVal = tipoSel.value;
         tipoDot.style.backgroundColor = getProgramTypeColor(tipoVal, currentTipos);
         fechasWrap.style.display = isSpecialProgramType(tipoVal) ? 'grid' : 'none';
+        rotativoBox.style.display = isRotativoProgramType(tipoVal) ? 'flex' : 'none';
         horariosBox.style.display = selectedStatus === 'Al aire' ? 'flex' : 'none';
       };
+
+      const refreshRotativoFechas = () => {
+        if (!rotFechasChipsEl) return;
+        rotFechasChipsEl.innerHTML = renderRotativoFechasChips(fechasEspecificas);
+        rotFechasChipsEl.querySelectorAll('[data-rm-rot-fecha]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const idx = fechasEspecificas.indexOf(btn.dataset.rmRotFecha);
+            if (idx >= 0) {
+              fechasEspecificas.splice(idx, 1);
+              refreshRotativoFechas();
+            }
+          });
+        });
+      };
+      refreshRotativoFechas();
+
+      panel.querySelector('#btn-add-rot-fecha')?.addEventListener('click', () => {
+        const val = String(rotFechaInputEl?.value || '').trim();
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(val)) return;
+        if (!fechasEspecificas.includes(val)) {
+          fechasEspecificas.push(val);
+          fechasEspecificas.sort();
+          refreshRotativoFechas();
+        }
+        if (rotFechaInputEl) rotFechaInputEl.value = '';
+      });
 
       panel.querySelectorAll('#prog-status-group [data-status-val]').forEach((btn) => {
         btn.addEventListener('click', () => {
@@ -456,7 +544,25 @@ function openProgramaFormModal(prog = null, onCompleted) {
         const saveBtn = panel.querySelector('#btn-save-programa');
         const tipoVal = tipoSel.value;
         const isSpecial = isSpecialProgramType(tipoVal);
+        const isRotativo = isRotativoProgramType(tipoVal);
         const rawCoverUrl = panel.querySelector('#prog-cover-url').value.trim();
+
+        const fechaInicio = isRotativo
+          ? panel.querySelector('#prog-rot-f-inicio').value
+          : isSpecial
+            ? panel.querySelector('#prog-f-inicio').value
+            : '';
+        const fechaLimite = isRotativo
+          ? panel.querySelector('#prog-rot-f-limite').value
+          : isSpecial
+            ? panel.querySelector('#prog-f-limite').value
+            : '';
+
+        if (isRotativo && fechaInicio && fechaLimite && fechaLimite < fechaInicio) {
+          errEl.textContent = 'La fecha límite no puede ser anterior a la fecha de inicio.';
+          errEl.hidden = false;
+          return;
+        }
 
         const draft = {
           ID_Programa: prog?.ID_Programa || '',
@@ -467,21 +573,24 @@ function openProgramaFormModal(prog = null, onCompleted) {
           Imagen_Portada: rawCoverUrl,
           Observaciones_Motivo: panel.querySelector('#prog-obs').value.trim(),
           Tipo_Programa: tipoVal,
-          Categoria: panel.querySelector('#prog-categoria').value,
-          Fecha_Inicio: isSpecial ? panel.querySelector('#prog-f-inicio').value : '',
-          Fecha_Limite: isSpecial ? panel.querySelector('#prog-f-limite').value : '',
-          Fechas_Especificas: prog?.Fechas_Especificas || '',
+          Categoria: String(panel.querySelector('#prog-categoria').value || '').trim(),
+          Fecha_Inicio: fechaInicio,
+          Fecha_Limite: fechaLimite,
+          Fechas_Especificas: isRotativo ? fechasEspecificas.join(',') : '',
           Pub_Historia: prog?.Pub_Historia || '',
           Pub_Feed: prog?.Pub_Feed || '',
           Pub_Video_Promo: prog?.Pub_Video_Promo || '',
         };
 
-        const check = validatePrograma({
-          ...draft,
-          Pub_Historia: ESTADOS_CAMPANA.includes(draft.Pub_Historia) ? draft.Pub_Historia : 'Pendiente',
-          Pub_Feed: ESTADOS_CAMPANA.includes(draft.Pub_Feed) ? draft.Pub_Feed : 'Pendiente',
-          Pub_Video_Promo: ESTADOS_CAMPANA.includes(draft.Pub_Video_Promo) ? draft.Pub_Video_Promo : 'Pendiente',
-        });
+        const check = validatePrograma(
+          {
+            ...draft,
+            Pub_Historia: ESTADOS_CAMPANA.includes(draft.Pub_Historia) ? draft.Pub_Historia : 'Pendiente',
+            Pub_Feed: ESTADOS_CAMPANA.includes(draft.Pub_Feed) ? draft.Pub_Feed : 'Pendiente',
+            Pub_Video_Promo: ESTADOS_CAMPANA.includes(draft.Pub_Video_Promo) ? draft.Pub_Video_Promo : 'Pendiente',
+          },
+          getCategoriasProgramaList(getState())
+        );
         if (!check.valid) {
           errEl.textContent = Object.values(check.errors)[0];
           errEl.hidden = false;

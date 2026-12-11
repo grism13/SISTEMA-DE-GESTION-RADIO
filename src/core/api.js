@@ -475,3 +475,36 @@ export async function getCoverBase64({ fileId = '', path = '' } = {}) {
   coverBase64InFlight.set(cacheKey, wrapped);
   return wrapped;
 }
+
+export async function ensureRedesFolder({ idPrograma, nombrePrograma = '' } = {}) {
+  const payload = {
+    idPrograma: String(idPrograma || '').trim(),
+    nombrePrograma: String(nombrePrograma || '').trim(),
+  };
+  if (!payload.idPrograma) {
+    throw new Error('idPrograma es obligatorio para crear o ubicar la carpeta en Drive.');
+  }
+  const cfg = getConnectionConfig();
+  if (cfg.mode === 'gas-native') return runGasNative('ensureRedesFolder', payload);
+  if (cfg.mode === 'gas-bridge') {
+    return fetchGasBridge(cfg.bridgeUrl, 'ensureRedesFolder', payload, cfg.bridgeToken);
+  }
+  throw new Error('Las carpetas de Drive requieren conexión activa con Google Apps Script.');
+}
+
+export async function syncRedesFiles({ idPrograma, nombrePrograma = '', folderId = '' } = {}) {
+  const payload = {
+    idPrograma: String(idPrograma || '').trim(),
+    nombrePrograma: String(nombrePrograma || '').trim(),
+    folderId: String(folderId || '').trim(),
+  };
+  if (!payload.idPrograma) {
+    throw new Error('idPrograma es obligatorio para sincronizar archivos de Drive.');
+  }
+  const cfg = getConnectionConfig();
+  if (cfg.mode === 'gas-native') return runGasNative('syncRedesFiles', payload);
+  if (cfg.mode === 'gas-bridge') {
+    return fetchGasBridge(cfg.bridgeUrl, 'syncRedesFiles', payload, cfg.bridgeToken);
+  }
+  throw new Error('La sincronización con Google Drive requiere conexión activa con Google Apps Script.');
+}

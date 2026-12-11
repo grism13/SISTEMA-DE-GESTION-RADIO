@@ -30,6 +30,9 @@ var TEXT_FORMAT_FIELDS_ = {
   Fecha_Limite: true,
   Fechas_Especificas: true,
   Telefono: true,
+  Carpeta_Drive_Id: true,
+  Carpeta_Drive_Url: true,
+  Video_Drive_Url: true,
 };
 
 function resolveEntityName_(entity) {
@@ -156,11 +159,30 @@ function dbSaveRecord(entity, record) {
 
     var idField = meta.idField;
     var existingRows = readSheetObjects_(ss, canonicalEntity);
+
+    if (canonicalEntity === 'CONTROL_REDES' && !cleanRecord[idField] && cleanRecord.ID_Programa) {
+      var targetProgId = String(cleanRecord.ID_Programa || '').trim();
+      for (var pIdx = 0; pIdx < existingRows.length; pIdx += 1) {
+        if (String(existingRows[pIdx].ID_Programa || '').trim() === targetProgId) {
+          cleanRecord[idField] = existingRows[pIdx][idField];
+          break;
+        }
+      }
+    }
+
     if (!cleanRecord[idField]) {
       cleanRecord[idField] = generateCorrelativeId_(meta.prefix, existingRows, idField);
     }
 
     var rowIndex = findRowIndexByColumn_(sheet, headers, idField, cleanRecord[idField]);
+    if (rowIndex > 1) {
+      for (var eIdx = 0; eIdx < existingRows.length; eIdx += 1) {
+        if (String(existingRows[eIdx][idField] || '').trim() === String(cleanRecord[idField] || '').trim()) {
+          cleanRecord = Object.assign({}, existingRows[eIdx], cleanRecord);
+          break;
+        }
+      }
+    }
     var rowValues = buildRowArray_(headers, cleanRecord);
 
     if (rowIndex > 1) {

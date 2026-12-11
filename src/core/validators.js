@@ -110,10 +110,19 @@ export function validateTalento(record) {
   return { valid: Object.keys(errors).length === 0, errors, sanitized: clean };
 }
 
-export function validatePrograma(record) {
+function isCategoriaActiva(cat) {
+  const raw = cat?.Activa;
+  if (raw === true || raw === 1) return true;
+  if (raw === false || raw === 0) return false;
+  const norm = normalizeTextKey(raw === undefined || raw === '' ? 'true' : raw);
+  return norm === 'true' || norm === 'si' || norm === '1';
+}
+
+export function validatePrograma(record, configCategoriasPrograma = []) {
   const errors = {};
   const estatus = String(record?.Estatus || '').trim();
   const categoria = String(record?.Categoria || '').trim();
+  const categoriaNorm = normalizeTextKey(categoria);
 
   if (!String(record?.Nombre_Programa || '').trim()) {
     errors.Nombre_Programa = 'El nombre del programa es obligatorio.';
@@ -121,16 +130,18 @@ export function validatePrograma(record) {
   if (!ESTATUS_PROGRAMA.includes(estatus)) {
     errors.Estatus = 'Selecciona un estatus válido.';
   }
-  if (categoria && !CATEGORIAS_PROGRAMA.includes(categoria)) {
-    errors.Categoria = 'Selecciona una categoría válida.';
+  if (categoria) {
+    const activeNames = (configCategoriasPrograma || [])
+      .filter(isCategoriaActiva)
+      .map((c) => normalizeTextKey(c?.Nombre_Categoria))
+      .filter(Boolean);
+    if (!activeNames.includes(categoriaNorm)) {
+      errors.Categoria = 'Selecciona una categoría válida.';
+    }
   }
 
-  if (categoria === 'Programación Especial') {
-    if (!record?.Fecha_Inicio) errors.Fecha_Inicio = 'Indica la fecha de inicio.';
-    if (!record?.Fecha_Limite) errors.Fecha_Limite = 'Indica la fecha límite.';
-    if (record?.Fecha_Inicio && record?.Fecha_Limite && record.Fecha_Limite < record.Fecha_Inicio) {
-      errors.Fecha_Limite = 'La fecha límite debe ser igual o posterior a la fecha de inicio.';
-    }
+  if (record?.Fecha_Inicio && record?.Fecha_Limite && record.Fecha_Limite < record.Fecha_Inicio) {
+    errors.Fecha_Limite = 'La fecha límite debe ser igual o posterior a la fecha de inicio.';
   }
 
   for (const field of ['Pub_Historia', 'Pub_Feed', 'Pub_Video_Promo']) {

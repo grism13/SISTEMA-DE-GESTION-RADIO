@@ -6,6 +6,7 @@ export const ROUTES = Object.freeze({
   programas: { id: 'programas', label: 'Programas' },
   talentos: { id: 'talentos', label: 'Talentos' },
   horarios: { id: 'horarios', label: 'Horarios' },
+  redes: { id: 'redes', label: 'Control de Redes' },
   configuracion: { id: 'configuracion', label: 'Configuración' },
 });
 

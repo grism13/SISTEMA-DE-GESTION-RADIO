@@ -10,6 +10,7 @@ import { mountDashboardScreen } from './screens/dashboard/dashboard.logic.js';
 import { mountTalentosScreen } from './screens/talentos/talentos.logic.js';
 import { mountProgramasScreen } from './screens/programas/programas.logic.js';
 import { mountHorariosScreen } from './screens/horarios/horarios.logic.js';
+import { mountRedesScreen } from './screens/redes/redes.logic.js';
 import { mountConfiguracionScreen } from './screens/configuracion/configuracion.logic.js';
 
 function getModeStatusLabel(state) {
@@ -166,6 +167,7 @@ function bootstrap() {
   registerScreen('talentos', withConnectionGuard(mountTalentosScreen));
   registerScreen('programas', withConnectionGuard(mountProgramasScreen));
   registerScreen('horarios', withConnectionGuard(mountHorariosScreen));
+  registerScreen('redes', withConnectionGuard(mountRedesScreen));
   registerScreen('configuracion', withConnectionGuard(mountConfiguracionScreen));
 
   subscribe((state) => {

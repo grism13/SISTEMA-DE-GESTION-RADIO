@@ -17,6 +17,7 @@
   
   
   
+  
   <style>
 /* ./src/styles/reset.css */
 *,
@@ -1337,6 +1338,54 @@ svg {
   margin-top: var(--space-2);
 }
 
+.rotativo-vigencia-box {
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-md);
+  padding: var(--space-3);
+  background-color: var(--color-bg-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.rotativo-date-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+
+.rotativo-date-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 0.2rem 0.55rem;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-full);
+  background-color: var(--color-bg-surface);
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+
+.rotativo-date-chip-rm {
+  cursor: pointer;
+  border: none;
+  background: transparent;
+  color: var(--color-text-secondary);
+  font-size: var(--text-sm);
+  line-height: 1;
+  padding: 0 0.15rem;
+}
+
+.rotativo-date-chip-rm:hover {
+  color: var(--color-danger, #dc2626);
+}
+
+.programa-vigencia {
+  font-size: var(--text-xs);
+  color: var(--color-text-secondary);
+}
+
 .locutor-check-item {
   display: flex;
   align-items: center;
@@ -1356,13 +1405,33 @@ svg {
 
 
 /* ./src/screens/horarios/horarios.css */
+.horarios-calendar-shell {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
 .horarios-toolbar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
-  margin-bottom: var(--space-4);
+}
+
+.horarios-nav-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.horarios-range-title {
+  font-size: var(--text-lg);
+  font-weight: 700;
+  color: var(--color-text-primary);
+  margin-left: var(--space-2);
+  min-width: 11rem;
 }
 
 .horarios-controls {
@@ -1372,89 +1441,511 @@ svg {
   gap: var(--space-2);
 }
 
-.horarios-collision-banner {
+.horarios-filters-bar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
-  padding: var(--space-3) var(--space-4);
-  border-radius: var(--radius-md);
+  padding: var(--space-2) var(--space-3);
+  background-color: var(--color-bg-surface);
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-lg);
+}
+
+.horarios-filters-inputs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.horarios-filters-inputs .select {
+  width: auto;
+  min-width: 9.5rem;
+}
+
+.horarios-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  font-size: var(--text-xs);
+  color: var(--color-text-secondary);
+}
+
+.horarios-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-weight: 600;
+}
+
+.horarios-legend-dot {
+  width: 0.625rem;
+  height: 0.625rem;
+  border-radius: var(--radius-full);
+  flex-shrink: 0;
+}
+
+.horarios-collision-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.2rem 0.65rem;
+  border-radius: var(--radius-full);
   background-color: var(--color-status-pendiente-bg);
   color: var(--color-status-pendiente);
-  border: 1px solid rgba(185, 28, 28, 0.25);
-  font-size: var(--text-sm);
-  font-weight: 600;
-  margin-bottom: var(--space-4);
+  border: 1px solid rgba(185, 28, 28, 0.3);
+  font-size: var(--text-xs);
+  font-weight: 700;
 }
 
-.parrilla-grid {
-  display: grid;
-  grid-template-columns: repeat(7, minmax(10.5rem, 1fr));
-  gap: var(--space-3);
+/* --- Weekly Google Calendar Grid --- */
+.gcal-week-wrap {
+  background-color: var(--color-bg-surface);
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+}
+
+.gcal-week-scroll {
   overflow-x: auto;
-  padding-bottom: var(--space-2);
 }
 
-.parrilla-col {
+.gcal-week-inner {
+  min-width: 56rem;
+}
+
+.gcal-week-header {
+  display: grid;
+  grid-template-columns: 4.5rem repeat(7, minmax(0, 1fr));
+  border-bottom: 1px solid var(--color-border-default);
+  background-color: var(--color-bg-subtle);
+}
+
+.gcal-time-corner {
+  border-right: 1px solid var(--color-border-default);
+}
+
+.gcal-day-header {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-2) var(--space-1);
+  border-right: 1px solid var(--color-border-default);
+  gap: 0.15rem;
+}
+
+.gcal-day-header:last-child {
+  border-right: none;
+}
+
+.gcal-day-name {
+  font-size: 0.7rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--color-text-secondary);
+}
+
+.gcal-day-num {
+  width: 1.85rem;
+  height: 1.85rem;
+  border-radius: var(--radius-full);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: var(--text-sm);
+  font-weight: 700;
+  color: var(--color-text-primary);
+}
+
+.gcal-day-header.is-today .gcal-day-name {
+  color: #1a73e8;
+}
+
+.gcal-day-header.is-today .gcal-day-num {
+  background-color: #1a73e8;
+  color: #ffffff;
+}
+
+.gcal-week-body {
+  display: grid;
+  grid-template-columns: 4.5rem repeat(7, minmax(0, 1fr));
+  position: relative;
+}
+
+.gcal-time-axis {
+  position: relative;
+  border-right: 1px solid var(--color-border-default);
+  background-color: var(--color-bg-subtle);
+}
+
+.gcal-time-label {
+  position: absolute;
+  left: 0;
+  right: 0.4rem;
+  transform: translateY(-50%);
+  text-align: right;
+  font-size: 0.68rem;
+  font-weight: 600;
+  color: var(--color-text-secondary);
+  pointer-events: none;
+}
+
+.gcal-day-col {
+  position: relative;
+  border-right: 1px solid var(--color-border-default);
+  background-color: var(--color-bg-surface);
+}
+
+.gcal-day-col:last-child {
+  border-right: none;
+}
+
+.gcal-day-col.is-today {
+  background-color: rgba(26, 115, 232, 0.025);
+}
+
+.gcal-hour-slot {
+  position: absolute;
+  left: 0;
+  right: 0;
+  border-bottom: 1px solid var(--color-border-default);
+  cursor: pointer;
+  transition: background-color 0.12s ease;
+}
+
+.gcal-hour-slot:hover {
+  background-color: rgba(26, 115, 232, 0.05);
+}
+
+.gcal-now-line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background-color: #ea4335;
+  z-index: 4;
+  pointer-events: none;
+}
+
+.gcal-now-line::before {
+  content: '';
+  position: absolute;
+  left: -4px;
+  top: -4px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background-color: #ea4335;
+}
+
+.gcal-event {
+  position: absolute;
+  z-index: 2;
+  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, var(--event-color, #208ce0) 35%, transparent);
+  border-left: 4px solid var(--event-color, #208ce0);
+  background-color: color-mix(in srgb, var(--event-color, #208ce0) 15%, #ffffff);
+  color: #0f172a;
+  padding: 0.2rem 0.4rem;
+  overflow: hidden;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 0.08rem;
+  text-align: left;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+
+.gcal-event:hover {
+  z-index: 5;
+  box-shadow: 0 4px 10px rgba(15, 23, 42, 0.14);
+}
+
+.gcal-event.is-collision {
+  border-color: rgba(185, 28, 28, 0.55);
+  border-left-width: 4px;
+  box-shadow: 0 0 0 1px rgba(185, 28, 28, 0.25);
+}
+
+.gcal-event-time {
+  font-size: 0.66rem;
+  font-weight: 700;
+  color: #334155;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25rem;
+  white-space: nowrap;
+}
+
+.gcal-event-conflict {
+  color: #b91c1c;
+  font-weight: 800;
+}
+
+.gcal-event-title {
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: #0f172a;
+  line-height: 1.15;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gcal-event-sub {
+  font-size: 0.66rem;
+  color: #475569;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* --- Monthly View --- */
+.gcal-month-wrap {
+  background-color: var(--color-bg-surface);
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+}
+
+.gcal-month-weekdays {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  background-color: var(--color-bg-subtle);
+  border-bottom: 1px solid var(--color-border-default);
+}
+
+.gcal-month-weekday {
+  padding: var(--space-2);
+  text-align: center;
+  font-size: 0.7rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: var(--color-text-secondary);
+  border-right: 1px solid var(--color-border-default);
+}
+
+.gcal-month-weekday:last-child {
+  border-right: none;
+}
+
+.gcal-month-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+
+.gcal-month-cell {
+  min-height: 7.25rem;
+  padding: var(--space-1) var(--space-2);
+  border-right: 1px solid var(--color-border-default);
+  border-bottom: 1px solid var(--color-border-default);
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  background-color: var(--color-bg-surface);
+  cursor: pointer;
+}
+
+.gcal-month-cell:nth-child(7n) {
+  border-right: none;
+}
+
+.gcal-month-cell.is-outside {
+  background-color: var(--color-bg-subtle);
+  opacity: 0.65;
+}
+
+.gcal-month-cell.is-today {
+  background-color: rgba(26, 115, 232, 0.04);
+}
+
+.gcal-month-cell-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 0.1rem;
+}
+
+.gcal-month-day-btn {
+  width: 1.55rem;
+  height: 1.55rem;
+  border-radius: var(--radius-full);
+  border: none;
+  background: transparent;
+  font-size: var(--text-xs);
+  font-weight: 700;
+  color: var(--color-text-primary);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.gcal-month-day-btn:hover {
+  background-color: var(--color-bg-subtle);
+}
+
+.gcal-month-cell.is-today .gcal-month-day-btn {
+  background-color: #1a73e8;
+  color: #ffffff;
+}
+
+.gcal-month-pill {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  width: 100%;
+  border: 1px solid color-mix(in srgb, var(--event-color, #208ce0) 30%, transparent);
+  border-left: 3px solid var(--event-color, #208ce0);
+  background-color: color-mix(in srgb, var(--event-color, #208ce0) 14%, #ffffff);
+  color: #0f172a;
+  border-radius: 5px;
+  padding: 0.12rem 0.35rem;
+  font-size: 0.68rem;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.gcal-month-pill.is-collision {
+  border-color: rgba(185, 28, 28, 0.55);
+}
+
+.gcal-month-pill-time {
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.gcal-month-pill-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.gcal-month-more {
+  border: none;
+  background: transparent;
+  color: #1a73e8;
+  font-size: 0.68rem;
+  font-weight: 700;
+  text-align: left;
+  padding: 0.1rem 0.25rem;
+  cursor: pointer;
+}
+
+/* --- Annual View --- */
+.gcal-year-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(15.5rem, 1fr));
+  gap: var(--space-4);
+}
+
+.gcal-mini-month {
   background-color: var(--color-bg-surface);
   border: 1px solid var(--color-border-default);
   border-radius: var(--radius-lg);
   padding: var(--space-3);
-  min-height: 16rem;
 }
 
-.parrilla-col-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding-bottom: var(--space-2);
-  border-bottom: 1px solid var(--color-border-default);
+.gcal-mini-month-title {
+  width: 100%;
+  border: none;
+  background: transparent;
+  text-align: left;
   font-size: var(--text-sm);
   font-weight: 700;
+  color: var(--color-text-primary);
+  margin-bottom: var(--space-2);
+  cursor: pointer;
+  padding: 0.15rem 0.25rem;
+  border-radius: var(--radius-sm);
 }
 
-.horario-slot {
-  display: flex;
+.gcal-mini-month-title:hover {
+  background-color: var(--color-bg-subtle);
+  color: #1a73e8;
+}
+
+.gcal-mini-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 0.15rem;
+  text-align: center;
+}
+
+.gcal-mini-wd {
+  font-size: 0.64rem;
+  font-weight: 700;
+  color: var(--color-text-secondary);
+  padding-bottom: 0.2rem;
+}
+
+.gcal-mini-day {
+  position: relative;
+  border: none;
+  background: transparent;
+  border-radius: var(--radius-full);
+  height: 1.75rem;
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: var(--color-text-primary);
+  cursor: pointer;
+  display: inline-flex;
   flex-direction: column;
-  gap: 0.25rem;
-  padding: var(--space-2) var(--space-3);
-  border-radius: var(--radius-md);
-  border: 1px solid var(--color-border-default);
+  align-items: center;
+  justify-content: center;
+}
+
+.gcal-mini-day:hover {
   background-color: var(--color-bg-subtle);
 }
 
-.horario-slot.is-collision {
-  border-color: var(--color-status-pendiente);
-  background-color: var(--color-status-pendiente-bg);
+.gcal-mini-day.is-today {
+  background-color: #1a73e8;
+  color: #ffffff;
 }
 
-.horario-slot-time {
-  font-size: var(--text-xs);
-  font-weight: 700;
-  color: var(--color-brand-primary);
+.gcal-mini-day-dot {
+  position: absolute;
+  bottom: 2px;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background-color: #208ce0;
 }
 
-.horario-slot.is-collision .horario-slot-time {
-  color: var(--color-status-pendiente);
+.gcal-mini-day.is-rotativo .gcal-mini-day-dot {
+  background-color: #f39200;
 }
 
-.horario-slot-prog {
-  font-size: var(--text-xs);
-  font-weight: 600;
-  color: var(--color-text-primary);
+.gcal-mini-day.is-today .gcal-mini-day-dot {
+  background-color: #ffffff;
 }
 
-.horario-slot-actions {
+/* --- Event Detail Modal --- */
+.gcal-detail-stripe {
+  height: 6px;
+  border-radius: var(--radius-full);
+  margin-bottom: var(--space-3);
+}
+
+.gcal-detail-meta {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-1);
-  margin-top: 0.125rem;
+  flex-direction: column;
+  gap: var(--space-2);
+  font-size: var(--text-sm);
 }
 
+/* --- Schedule Modal Day Checkboxes --- */
 .dias-check-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(7.5rem, 1fr));
@@ -1470,6 +1961,202 @@ svg {
   border-radius: var(--radius-md);
   font-size: var(--text-xs);
   font-weight: 600;
+  background-color: var(--color-bg-subtle);
+}
+
+
+/* ./src/screens/redes/redes.css */
+.redes-shell {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.redes-kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  gap: var(--space-3);
+}
+
+.redes-kpi-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: var(--space-3) var(--space-4);
+  background-color: var(--color-bg-surface);
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-lg);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.redes-kpi-card:hover {
+  border-color: var(--color-brand-primary);
+}
+
+.redes-kpi-card.is-active {
+  border-color: var(--color-brand-primary);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-brand-primary) 18%, transparent);
+}
+
+.redes-kpi-label {
+  font-size: var(--text-xs);
+  font-weight: 700;
+  color: var(--color-text-secondary);
+}
+
+.redes-kpi-value {
+  font-size: var(--text-2xl);
+  font-weight: 800;
+  color: var(--color-text-primary);
+}
+
+.redes-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.redes-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  flex: 1;
+}
+
+.redes-filters .input {
+  max-width: 17rem;
+}
+
+.redes-filters .select {
+  width: auto;
+  min-width: 9.5rem;
+}
+
+.redes-table-prog {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  min-width: 11rem;
+}
+
+.redes-table-prog-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.redes-piece-select {
+  min-width: 7.5rem;
+  font-size: var(--text-xs);
+  padding: 0.3rem 0.45rem;
+}
+
+.redes-piece-select.is-publicado {
+  border-color: #16a34a;
+  background-color: rgba(22, 163, 74, 0.08);
+  color: #15803d;
+  font-weight: 600;
+}
+
+.redes-piece-select.is-por-publicar {
+  border-color: #d97706;
+  background-color: rgba(217, 119, 6, 0.1);
+  color: #b45309;
+  font-weight: 600;
+}
+
+.redes-piece-select.is-listo {
+  border-color: #2563eb;
+  background-color: rgba(37, 99, 235, 0.08);
+  color: #1d4ed8;
+  font-weight: 600;
+}
+
+.redes-drive-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  align-items: center;
+}
+
+.redes-notes-cell {
+  max-width: 13rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.redes-notes-snippet {
+  font-size: var(--text-xs);
+  color: var(--color-text-secondary);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.redes-queue-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.redes-queue-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4);
+}
+
+.redes-queue-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.redes-queue-schedule {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-xs);
+  font-weight: 700;
+  color: var(--color-brand-primary);
+  background-color: var(--color-brand-soft);
+  padding: 0.25rem 0.6rem;
+  border-radius: var(--radius-full);
+}
+
+.redes-queue-pieces {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.redes-files-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  max-height: 18rem;
+  overflow-y: auto;
+}
+
+.redes-file-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-md);
   background-color: var(--color-bg-subtle);
 }
 
@@ -2375,6 +3062,37 @@ async function getCoverBase64({ fileId = '', path = '' } = {}) {
   coverBase64InFlight.set(cacheKey, wrapped);
   return wrapped;
 }
+async function ensureRedesFolder({ idPrograma, nombrePrograma = '' } = {}) {
+  const payload = {
+    idPrograma: String(idPrograma || '').trim(),
+    nombrePrograma: String(nombrePrograma || '').trim(),
+  };
+  if (!payload.idPrograma) {
+    throw new Error('idPrograma es obligatorio para crear o ubicar la carpeta en Drive.');
+  }
+  const cfg = getConnectionConfig();
+  if (cfg.mode === 'gas-native') return runGasNative('ensureRedesFolder', payload);
+  if (cfg.mode === 'gas-bridge') {
+    return fetchGasBridge(cfg.bridgeUrl, 'ensureRedesFolder', payload, cfg.bridgeToken);
+  }
+  throw new Error('Las carpetas de Drive requieren conexión activa con Google Apps Script.');
+}
+async function syncRedesFiles({ idPrograma, nombrePrograma = '', folderId = '' } = {}) {
+  const payload = {
+    idPrograma: String(idPrograma || '').trim(),
+    nombrePrograma: String(nombrePrograma || '').trim(),
+    folderId: String(folderId || '').trim(),
+  };
+  if (!payload.idPrograma) {
+    throw new Error('idPrograma es obligatorio para sincronizar archivos de Drive.');
+  }
+  const cfg = getConnectionConfig();
+  if (cfg.mode === 'gas-native') return runGasNative('syncRedesFiles', payload);
+  if (cfg.mode === 'gas-bridge') {
+    return fetchGasBridge(cfg.bridgeUrl, 'syncRedesFiles', payload, cfg.bridgeToken);
+  }
+  throw new Error('La sincronización con Google Drive requiere conexión activa con Google Apps Script.');
+}
 
 
 /* --- src/core/formatters.js --- */
@@ -2700,10 +3418,19 @@ function validateTalento(record) {
 
   return { valid: Object.keys(errors).length === 0, errors, sanitized: clean };
 }
-function validatePrograma(record) {
+
+function isCategoriaActiva(cat) {
+  const raw = cat?.Activa;
+  if (raw === true || raw === 1) return true;
+  if (raw === false || raw === 0) return false;
+  const norm = normalizeTextKey(raw === undefined || raw === '' ? 'true' : raw);
+  return norm === 'true' || norm === 'si' || norm === '1';
+}
+function validatePrograma(record, configCategoriasPrograma = []) {
   const errors = {};
   const estatus = String(record?.Estatus || '').trim();
   const categoria = String(record?.Categoria || '').trim();
+  const categoriaNorm = normalizeTextKey(categoria);
 
   if (!String(record?.Nombre_Programa || '').trim()) {
     errors.Nombre_Programa = 'El nombre del programa es obligatorio.';
@@ -2711,16 +3438,18 @@ function validatePrograma(record) {
   if (!ESTATUS_PROGRAMA.includes(estatus)) {
     errors.Estatus = 'Selecciona un estatus válido.';
   }
-  if (categoria && !CATEGORIAS_PROGRAMA.includes(categoria)) {
-    errors.Categoria = 'Selecciona una categoría válida.';
+  if (categoria) {
+    const activeNames = (configCategoriasPrograma || [])
+      .filter(isCategoriaActiva)
+      .map((c) => normalizeTextKey(c?.Nombre_Categoria))
+      .filter(Boolean);
+    if (!activeNames.includes(categoriaNorm)) {
+      errors.Categoria = 'Selecciona una categoría válida.';
+    }
   }
 
-  if (categoria === 'Programación Especial') {
-    if (!record?.Fecha_Inicio) errors.Fecha_Inicio = 'Indica la fecha de inicio.';
-    if (!record?.Fecha_Limite) errors.Fecha_Limite = 'Indica la fecha límite.';
-    if (record?.Fecha_Inicio && record?.Fecha_Limite && record.Fecha_Limite < record.Fecha_Inicio) {
-      errors.Fecha_Limite = 'La fecha límite debe ser igual o posterior a la fecha de inicio.';
-    }
+  if (record?.Fecha_Inicio && record?.Fecha_Limite && record.Fecha_Limite < record.Fecha_Inicio) {
+    errors.Fecha_Limite = 'La fecha límite debe ser igual o posterior a la fecha de inicio.';
   }
 
   for (const field of ['Pub_Historia', 'Pub_Feed', 'Pub_Video_Promo']) {
@@ -3147,6 +3876,7 @@ const ROUTES = Object.freeze({
   programas: { id: 'programas', label: 'Programas' },
   talentos: { id: 'talentos', label: 'Talentos' },
   horarios: { id: 'horarios', label: 'Horarios' },
+  redes: { id: 'redes', label: 'Control de Redes' },
   configuracion: { id: 'configuracion', label: 'Configuración' },
 });
 
@@ -3223,6 +3953,7 @@ const NAV_ITEMS = [
   { id: 'programas', label: 'Programas', icon: 'programas' },
   { id: 'talentos', label: 'Talentos', icon: 'talentos' },
   { id: 'horarios', label: 'Horarios', icon: 'horarios' },
+  { id: 'redes', label: 'Control de Redes', icon: 'redes' },
 ];
 
 const SVG_ICONS = {
@@ -3230,6 +3961,7 @@ const SVG_ICONS = {
   programas: '<path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/>',
   talentos: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
   horarios: '<rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/>',
+  redes: '<path d="m3 11 18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/>',
   pdf: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="18" x2="12" y2="12"/><polyline points="9 15 12 18 15 15"/>',
   configuracion: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/>',
   sync: '<polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/>',
@@ -5081,6 +5813,34 @@ function renderCategoriaChip(prog, categoriasPrograma) {
   return `<span class="badge badge--info" style="font-weight:500;">${escapeHtml(nombre)}</span>`;
 }
 
+function formatRotativoVigencia(prog, tiposPrograma = [], includeList = false) {
+  const meta = getProgramVisualMeta(prog, tiposPrograma);
+  if (!normalizeTextKey(meta.tipo).includes('rotativo')) return '';
+
+  const fInicio = String(prog?.Fecha_Inicio || '').trim();
+  const fLimite = String(prog?.Fecha_Limite || '').trim();
+  const fechas = String(prog?.Fechas_Especificas || '')
+    .split(',')
+    .map((d) => d.trim())
+    .filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d));
+
+  const parts = [];
+  if (fInicio && fLimite) {
+    parts.push(`Del ${formatDateShort(fInicio)} al ${formatDateShort(fLimite)}`);
+  } else if (fInicio) {
+    parts.push(`Desde ${formatDateShort(fInicio)}`);
+  } else if (fLimite) {
+    parts.push(`Hasta ${formatDateShort(fLimite)}`);
+  }
+
+  if (fechas.length > 0) {
+    const label = fechas.length === 1 ? '1 fecha específica' : `${fechas.length} fechas específicas`;
+    parts.push(includeList ? `${label} (${fechas.map(formatDateShort).join(', ')})` : label);
+  }
+
+  return parts.join(' · ');
+}
+
 function buildCoverImgAttrs(prog) {
   const coverSrc = resolveCoverUrl(prog);
   const fileId = String(prog?.Imagen_Portada_FileId || '').trim();
@@ -5099,6 +5859,7 @@ function renderProgramaCard(prog, tiposPrograma = [], categoriasPrograma = []) {
   const locutoresText = locutores.length
     ? locutores.map((l) => l.Nombre_Completo).filter(Boolean).join(', ')
     : 'Sin locutores asignados';
+  const vigenciaText = formatRotativoVigencia(prog, tiposPrograma, false);
 
   return `
     <article class="card programa-card hover-lift" data-open-prog="${escapeHtml(prog.ID_Programa)}">
@@ -5115,6 +5876,7 @@ function renderProgramaCard(prog, tiposPrograma = [], categoriasPrograma = []) {
         </div>
         <h3 class="programa-card-title">${escapeHtml(prog.Nombre_Programa)}</h3>
         <p class="programa-card-desc">${escapeHtml(prog.Descripcion || 'Sin descripción registrada.')}</p>
+        ${vigenciaText ? `<p class="programa-vigencia">${escapeHtml(vigenciaText)}</p>` : ''}
         <p class="form-hint" style="margin-top:auto;"><strong>Locutores:</strong> ${escapeHtml(locutoresText)}</p>
       </div>
       <div class="programa-card-footer" data-no-open>
@@ -5272,6 +6034,14 @@ function renderProgramaDetailView(container, prog, totalCount, tiposPrograma = [
               ? `<p class="form-hint"><strong>Vigencia Especial:</strong> ${formatDateShort(prog.Fecha_Inicio)} → ${formatDateShort(prog.Fecha_Limite)}</p>`
               : ''
           }
+          ${
+            (() => {
+              const rotVigencia = formatRotativoVigencia(prog, tiposPrograma, true);
+              return rotVigencia
+                ? `<p class="form-hint"><strong>Vigencia Rotativa:</strong> ${escapeHtml(rotVigencia)}</p>`
+                : '';
+            })()
+          }
         </div>
       </div>
 
@@ -5351,6 +6121,37 @@ function getTiposProgramaList(state = getState()) {
 
 function getCategoriasProgramaList(state = getState()) {
   return state?.data?.configCategoriasPrograma || state?.data?.CONFIG_CATEGORIAS_PROGRAMA || [];
+}
+
+function isRotativoProgramType(tipoNombre) {
+  return normalizeTextKey(tipoNombre).includes('rotativo');
+}
+
+function parseFechasEspecificas(raw) {
+  const unique = new Set();
+  for (const part of String(raw || '').split(',')) {
+    const clean = part.trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(clean)) {
+      unique.add(clean);
+    }
+  }
+  return Array.from(unique).sort();
+}
+
+function renderRotativoFechasChips(fechas) {
+  if (!fechas.length) {
+    return '<span class="form-hint">Sin fechas específicas agregadas.</span>';
+  }
+  return fechas
+    .map(
+      (f) => `
+      <span class="rotativo-date-chip">
+        <span>${escapeHtml(f)}</span>
+        <button type="button" class="rotativo-date-chip-rm" data-rm-rot-fecha="${escapeHtml(f)}" aria-label="Quitar fecha ${escapeHtml(f)}">×</button>
+      </span>
+    `
+    )
+    .join('');
 }
 
 function filterProgramas(list, tiposPrograma) {
@@ -5437,8 +6238,10 @@ function openProgramaFormModal(prog = null, onCompleted) {
 
   const allCategorias = getCategoriasProgramaList(state);
   const activeCategorias = allCategorias.filter((c) => {
-    const norm = String(c.Activa ?? 'TRUE').trim().toLowerCase();
-    return norm !== 'false' && norm !== 'no' && norm !== '0';
+    if (c?.Activa === true || c?.Activa === 1) return true;
+    if (c?.Activa === false || c?.Activa === 0) return false;
+    const norm = normalizeTextKey(c?.Activa === undefined || c?.Activa === '' ? 'true' : c.Activa);
+    return norm === 'true' || norm === 'si' || norm === '1';
   });
   const matchedCat = allCategorias.find(
     (c) => normalizeTextKey(c.Nombre_Categoria) === normalizeTextKey(prog?.Categoria)
@@ -5458,6 +6261,7 @@ function openProgramaFormModal(prog = null, onCompleted) {
   const selectedLocutores = new Set(parseEnumList(prog?.Locutores));
   const horariosDraft = (prog?.horarios || []).map((h) => ({ ...h }));
   const removedHorarioIds = [];
+  const fechasEspecificas = parseFechasEspecificas(prog?.Fechas_Especificas);
   let pendingCoverFile = null;
 
   const initialColor = getProgramTypeColor(initialTipo, allTipos);
@@ -5525,6 +6329,30 @@ function openProgramaFormModal(prog = null, onCompleted) {
         <div>
           <label class="form-label" for="prog-f-limite">Fecha Límite *</label>
           <input id="prog-f-limite" class="input" type="date" value="${escapeHtml(prog?.Fecha_Limite || '')}" />
+        </div>
+      </div>
+
+      <div id="prog-rotativo-vigencia-box" class="rotativo-vigencia-box" style="display:none;">
+        <span class="form-label">Vigencia del Programa Rotativo</span>
+        <div style="display:grid; grid-template-columns: 1fr 1fr; gap: var(--space-3);">
+          <div>
+            <label class="form-label" for="prog-rot-f-inicio">Por periodo — Fecha Inicio</label>
+            <input id="prog-rot-f-inicio" class="input" type="date" value="${escapeHtml(prog?.Fecha_Inicio || '')}" />
+          </div>
+          <div>
+            <label class="form-label" for="prog-rot-f-limite">Por periodo — Fecha Límite</label>
+            <input id="prog-rot-f-limite" class="input" type="date" value="${escapeHtml(prog?.Fecha_Limite || '')}" />
+          </div>
+        </div>
+        <div>
+          <label class="form-label" for="prog-rot-fecha-input">Por fechas específicas</label>
+          <div style="display:flex; gap:var(--space-2); flex-wrap:wrap; align-items:center;">
+            <input id="prog-rot-fecha-input" class="input" type="date" style="max-width:12rem;" />
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-add-rot-fecha">+ Agregar fecha</button>
+          </div>
+          <div id="prog-rot-fechas-chips" class="rotativo-date-chips">
+            ${renderRotativoFechasChips(fechasEspecificas)}
+          </div>
         </div>
       </div>
 
@@ -5605,6 +6433,9 @@ function openProgramaFormModal(prog = null, onCompleted) {
       const tipoSel = panel.querySelector('#prog-tipo');
       const tipoDot = panel.querySelector('#prog-tipo-color-dot');
       const fechasWrap = panel.querySelector('#prog-fechas-wrap');
+      const rotativoBox = panel.querySelector('#prog-rotativo-vigencia-box');
+      const rotFechasChipsEl = panel.querySelector('#prog-rot-fechas-chips');
+      const rotFechaInputEl = panel.querySelector('#prog-rot-fecha-input');
       const horariosBox = panel.querySelector('#prog-horarios-box');
       const locListEl = panel.querySelector('#loc-checkboxes');
       const locSearchEl = panel.querySelector('#loc-search');
@@ -5615,8 +6446,35 @@ function openProgramaFormModal(prog = null, onCompleted) {
         const tipoVal = tipoSel.value;
         tipoDot.style.backgroundColor = getProgramTypeColor(tipoVal, currentTipos);
         fechasWrap.style.display = isSpecialProgramType(tipoVal) ? 'grid' : 'none';
+        rotativoBox.style.display = isRotativoProgramType(tipoVal) ? 'flex' : 'none';
         horariosBox.style.display = selectedStatus === 'Al aire' ? 'flex' : 'none';
       };
+
+      const refreshRotativoFechas = () => {
+        if (!rotFechasChipsEl) return;
+        rotFechasChipsEl.innerHTML = renderRotativoFechasChips(fechasEspecificas);
+        rotFechasChipsEl.querySelectorAll('[data-rm-rot-fecha]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const idx = fechasEspecificas.indexOf(btn.dataset.rmRotFecha);
+            if (idx >= 0) {
+              fechasEspecificas.splice(idx, 1);
+              refreshRotativoFechas();
+            }
+          });
+        });
+      };
+      refreshRotativoFechas();
+
+      panel.querySelector('#btn-add-rot-fecha')?.addEventListener('click', () => {
+        const val = String(rotFechaInputEl?.value || '').trim();
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(val)) return;
+        if (!fechasEspecificas.includes(val)) {
+          fechasEspecificas.push(val);
+          fechasEspecificas.sort();
+          refreshRotativoFechas();
+        }
+        if (rotFechaInputEl) rotFechaInputEl.value = '';
+      });
 
       panel.querySelectorAll('#prog-status-group [data-status-val]').forEach((btn) => {
         btn.addEventListener('click', () => {
@@ -5737,7 +6595,25 @@ function openProgramaFormModal(prog = null, onCompleted) {
         const saveBtn = panel.querySelector('#btn-save-programa');
         const tipoVal = tipoSel.value;
         const isSpecial = isSpecialProgramType(tipoVal);
+        const isRotativo = isRotativoProgramType(tipoVal);
         const rawCoverUrl = panel.querySelector('#prog-cover-url').value.trim();
+
+        const fechaInicio = isRotativo
+          ? panel.querySelector('#prog-rot-f-inicio').value
+          : isSpecial
+            ? panel.querySelector('#prog-f-inicio').value
+            : '';
+        const fechaLimite = isRotativo
+          ? panel.querySelector('#prog-rot-f-limite').value
+          : isSpecial
+            ? panel.querySelector('#prog-f-limite').value
+            : '';
+
+        if (isRotativo && fechaInicio && fechaLimite && fechaLimite < fechaInicio) {
+          errEl.textContent = 'La fecha límite no puede ser anterior a la fecha de inicio.';
+          errEl.hidden = false;
+          return;
+        }
 
         const draft = {
           ID_Programa: prog?.ID_Programa || '',
@@ -5748,21 +6624,24 @@ function openProgramaFormModal(prog = null, onCompleted) {
           Imagen_Portada: rawCoverUrl,
           Observaciones_Motivo: panel.querySelector('#prog-obs').value.trim(),
           Tipo_Programa: tipoVal,
-          Categoria: panel.querySelector('#prog-categoria').value,
-          Fecha_Inicio: isSpecial ? panel.querySelector('#prog-f-inicio').value : '',
-          Fecha_Limite: isSpecial ? panel.querySelector('#prog-f-limite').value : '',
-          Fechas_Especificas: prog?.Fechas_Especificas || '',
+          Categoria: String(panel.querySelector('#prog-categoria').value || '').trim(),
+          Fecha_Inicio: fechaInicio,
+          Fecha_Limite: fechaLimite,
+          Fechas_Especificas: isRotativo ? fechasEspecificas.join(',') : '',
           Pub_Historia: prog?.Pub_Historia || '',
           Pub_Feed: prog?.Pub_Feed || '',
           Pub_Video_Promo: prog?.Pub_Video_Promo || '',
         };
 
-        const check = validatePrograma({
-          ...draft,
-          Pub_Historia: ESTADOS_CAMPANA.includes(draft.Pub_Historia) ? draft.Pub_Historia : 'Pendiente',
-          Pub_Feed: ESTADOS_CAMPANA.includes(draft.Pub_Feed) ? draft.Pub_Feed : 'Pendiente',
-          Pub_Video_Promo: ESTADOS_CAMPANA.includes(draft.Pub_Video_Promo) ? draft.Pub_Video_Promo : 'Pendiente',
-        });
+        const check = validatePrograma(
+          {
+            ...draft,
+            Pub_Historia: ESTADOS_CAMPANA.includes(draft.Pub_Historia) ? draft.Pub_Historia : 'Pendiente',
+            Pub_Feed: ESTADOS_CAMPANA.includes(draft.Pub_Feed) ? draft.Pub_Feed : 'Pendiente',
+            Pub_Video_Promo: ESTADOS_CAMPANA.includes(draft.Pub_Video_Promo) ? draft.Pub_Video_Promo : 'Pendiente',
+          },
+          getCategoriasProgramaList(getState())
+        );
         if (!check.valid) {
           errEl.textContent = Object.values(check.errors)[0];
           errEl.hidden = false;
@@ -5958,125 +6837,329 @@ function mountProgramasScreen(container, state, options = {}) {
 
 /* --- src/screens/horarios/horarios.view.js --- */
 
-function groupAndSortByDay(horarios) {
-  const byDay = new Map(DIAS_SEMANA.map((d) => [d, []]));
-  for (const h of horarios) {
-    if (byDay.has(h.Dia_Semana)) {
-      byDay.get(h.Dia_Semana).push(h);
-    }
-  }
-  for (const list of byDay.values()) {
-    list.sort((a, b) => timeToMinutes(a.Hora_Emision) - timeToMinutes(b.Hora_Emision));
-  }
-  return byDay;
+const HOUR_HEIGHT_PX = 56;
+
+function formatHourAxisLabel(hour24) {
+  const period = hour24 >= 12 ? 'PM' : 'AM';
+  const h12 = hour24 % 12 === 0 ? 12 : hour24 % 12;
+  return `${String(h12).padStart(2, '0')}:00 ${period}`;
 }
 
-function renderSlotCard(h) {
-  const progName = h.programa?.Nombre_Programa || h.ID_Programa;
-  const estatus = h.programa?.Estatus || 'Pendientes';
+function renderLegend(tiposPrograma) {
+  const activeTipos = (tiposPrograma || []).filter((t) => {
+    const act = String(t?.Activo ?? 'SI').trim().toUpperCase();
+    return act !== 'NO' && act !== 'FALSE';
+  });
+  if (!activeTipos.length) return '';
   return `
-    <article class="horario-slot ${h.hasCollision ? 'is-collision' : ''}">
-      <div class="horario-slot-time">${escapeHtml(h.Hora_Emision)} ${h.hasCollision ? '· ⚠ Choque' : ''}</div>
-      <div class="horario-slot-prog">${escapeHtml(progName)}</div>
-      <div class="horario-slot-actions">
-        <span class="badge ${getStatusBadgeClass(estatus)}" style="font-size:0.65rem; padding:0.1rem 0.45rem;">${escapeHtml(estatus)}</span>
-        <div style="display:flex; gap:0.25rem;">
-          <button type="button" class="btn btn-ghost btn-sm" data-edit-hor="${escapeHtml(h.ID_Horario)}" title="Editar">✎</button>
-          <button type="button" class="btn btn-ghost btn-sm" data-del-hor="${escapeHtml(h.ID_Horario)}" title="Eliminar">✕</button>
-        </div>
-      </div>
-    </article>
+    <div class="horarios-legend" aria-label="Leyenda de tipos de programa">
+      ${activeTipos
+        .map((t) => {
+          const rawColor = String(t?.Color || '').trim();
+          const color = /^#[0-9A-Fa-f]{6}$/.test(rawColor) ? rawColor : '#64748B';
+          return `
+            <span class="horarios-legend-item">
+              <span class="horarios-legend-dot" style="background-color:${escapeHtml(color)};"></span>
+              <span>${escapeHtml(t.Nombre_Tipo)}</span>
+            </span>
+          `;
+        })
+        .join('')}
+    </div>
   `;
 }
 
-function renderGridMode(byDay) {
-  const cols = DIAS_SEMANA.map((dia) => {
-    const items = byDay.get(dia) || [];
-    return `
-      <section class="parrilla-col">
-        <header class="parrilla-col-header">
-          <span>${escapeHtml(dia)}</span>
-          <span class="badge badge--info">${items.length}</span>
-        </header>
-        ${items.length ? items.map(renderSlotCard).join('') : '<p class="form-hint">Sin emisiones</p>'}
-      </section>
-    `;
+function renderWeekView(model) {
+  const { weekDays, startHour, endHour, nowMinutes, todayIso } = model.weekData;
+  const totalHours = endHour - startHour + 1;
+  const totalHeight = totalHours * HOUR_HEIGHT_PX;
+
+  const headerHtml = `
+    <div class="gcal-week-header">
+      <div class="gcal-time-corner"></div>
+      ${weekDays
+        .map(
+          (d) => `
+          <div class="gcal-day-header ${d.isToday ? 'is-today' : ''}">
+            <span class="gcal-day-name">${escapeHtml(d.shortName)}</span>
+            <span class="gcal-day-num">${d.dayNumber}</span>
+          </div>
+        `
+        )
+        .join('')}
+    </div>
+  `;
+
+  const timeLabelsHtml = Array.from({ length: totalHours }, (_, i) => {
+    const hour24 = startHour + i;
+    const topPx = i * HOUR_HEIGHT_PX;
+    return `<div class="gcal-time-label" style="top:${topPx}px;">${escapeHtml(formatHourAxisLabel(hour24))}</div>`;
   }).join('');
 
-  return `<div class="parrilla-grid">${cols}</div>`;
-}
+  const dayColumnsHtml = weekDays
+    .map((d) => {
+      const hourSlots = Array.from({ length: totalHours }, (_, i) => {
+        const hour24 = startHour + i;
+        const topPx = i * HOUR_HEIGHT_PX;
+        return `<div class="gcal-hour-slot" style="top:${topPx}px; height:${HOUR_HEIGHT_PX}px;" data-quick-day="${escapeHtml(d.dayName)}" data-quick-time="${escapeHtml(formatHourAxisLabel(hour24))}" title="Agregar horario el ${escapeHtml(d.dayName)} a las ${escapeHtml(formatHourAxisLabel(hour24))}"></div>`;
+      }).join('');
 
-function renderListMode(byDay) {
-  const sections = DIAS_SEMANA.map((dia) => {
-    const items = byDay.get(dia) || [];
-    if (items.length === 0) return '';
-    const rows = items
-      .map(
-        (h) => `
-        <tr style="${h.hasCollision ? 'background:var(--color-status-pendiente-bg);' : ''}">
-          <td><strong>${escapeHtml(h.Hora_Emision)}</strong></td>
-          <td>${escapeHtml(h.programa?.Nombre_Programa || h.ID_Programa)}</td>
-          <td>${h.hasCollision ? '<span class="badge badge--pendiente">Choque horario</span>' : '<span class="badge badge--aire">OK</span>'}</td>
-          <td style="text-align:right;">
-            <button type="button" class="btn btn-secondary btn-sm" data-edit-hor="${escapeHtml(h.ID_Horario)}">Editar</button>
-            <button type="button" class="btn btn-danger btn-sm" data-del-hor="${escapeHtml(h.ID_Horario)}">Eliminar</button>
-          </td>
-        </tr>
-      `
-      )
-      .join('');
+      const showNowLine =
+        d.dateIso === todayIso &&
+        nowMinutes >= startHour * 60 &&
+        nowMinutes <= (endHour + 1) * 60;
+      const nowTopPx = showNowLine ? ((nowMinutes - startHour * 60) / 60) * HOUR_HEIGHT_PX : 0;
 
-    return `
-      <section class="card" style="margin-bottom:var(--space-4);">
-        <div class="card-header">
-          <h3 class="card-title">${escapeHtml(dia)} (${items.length})</h3>
+      const eventsHtml = d.events
+        .map((ev) => {
+          const topPx = ((ev.startMin - startHour * 60) / 60) * HOUR_HEIGHT_PX;
+          const heightPx = Math.max((45 / 60) * HOUR_HEIGHT_PX, 36);
+          const colWidth = 100 / ev.totalCols;
+          const leftPct = ev.colIndex * colWidth;
+          const rotTag = ev.isUnconfiguredRotativo ? ' · Rotativo' : '';
+          return `
+            <button
+              type="button"
+              class="gcal-event ${ev.hasCollision ? 'is-collision' : ''}"
+              style="--event-color:${escapeHtml(ev.color)}; top:${topPx}px; height:${heightPx}px; left:calc(${leftPct}% + 2px); width:calc(${colWidth}% - 4px);"
+              data-open-event="${escapeHtml(ev.eventKey)}"
+              title="${escapeHtml(ev.hora)} — ${escapeHtml(ev.programName)}"
+            >
+              <span class="gcal-event-time">
+                <span>${escapeHtml(ev.hora)}${escapeHtml(rotTag)}</span>
+                ${ev.hasCollision ? '<span class="gcal-event-conflict">⚠ Choque</span>' : ''}
+              </span>
+              <span class="gcal-event-title">${escapeHtml(ev.programName)}</span>
+              ${ev.mainLocutor ? `<span class="gcal-event-sub">${escapeHtml(ev.mainLocutor)}</span>` : ''}
+            </button>
+          `;
+        })
+        .join('');
+
+      return `
+        <div class="gcal-day-col ${d.isToday ? 'is-today' : ''}" style="height:${totalHeight}px;">
+          ${hourSlots}
+          ${showNowLine ? `<div class="gcal-now-line" style="top:${nowTopPx}px;"></div>` : ''}
+          ${eventsHtml}
         </div>
-        <div class="table-wrap">
-          <table class="table">
-            <thead><tr><th>Hora</th><th>Programa</th><th>Estado</th><th></th></tr></thead>
-            <tbody>${rows}</tbody>
-          </table>
-        </div>
-      </section>
-    `;
-  }).join('');
-
-  return sections || `<section class="empty-state"><h3 class="empty-state-title">Sin horarios</h3><p class="empty-state-desc">No hay bloques registrados con el filtro actual.</p></section>`;
-}
-function renderHorariosView(container, horarios, programas, uiState, totalCollisions) {
-  const byDay = groupAndSortByDay(horarios);
-  const progOptions = programas
-    .map((p) => `<option value="${escapeHtml(p.ID_Programa)}" ${uiState.progFilter === p.ID_Programa ? 'selected' : ''}>${escapeHtml(p.Nombre_Programa)}</option>`)
+      `;
+    })
     .join('');
 
-  container.innerHTML = `
-    <div class="horarios-toolbar">
-      <div class="horarios-controls">
-        <select id="hor-prog-filter" class="select" aria-label="Filtrar por programa">
-          <option value="">Todos los programas</option>
-          ${progOptions}
-        </select>
-        <label class="locutor-check-item" style="cursor:pointer;">
-          <input id="hor-only-collisions" type="checkbox" ${uiState.onlyCollisions ? 'checked' : ''} />
-          <span>Solo choques</span>
-        </label>
-        <div class="segmented-group" style="display:inline-flex;">
-          <button type="button" class="segmented-btn ${uiState.viewMode === 'grid' ? 'is-selected' : ''}" data-view-mode="grid">Parrilla</button>
-          <button type="button" class="segmented-btn ${uiState.viewMode === 'list' ? 'is-selected' : ''}" data-view-mode="list">Lista por día</button>
+  return `
+    <div class="gcal-week-wrap">
+      <div class="gcal-week-scroll">
+        <div class="gcal-week-inner">
+          ${headerHtml}
+          <div class="gcal-week-body">
+            <div class="gcal-time-axis" style="height:${totalHeight}px;">
+              ${timeLabelsHtml}
+            </div>
+            ${dayColumnsHtml}
+          </div>
         </div>
       </div>
-      <button type="button" class="btn btn-primary" id="btn-quick-horarios">+ Carga Rápida</button>
     </div>
+  `;
+}
 
-    ${
-      totalCollisions > 0
-        ? `<div class="horarios-collision-banner" role="alert">
-            <span>Se detectaron <strong>${totalCollisions}</strong> bloque(s) con choque de horario (mismo día y hora).</span>
-          </div>`
-        : ''
-    }
+function renderMonthView(model) {
+  const weekdays = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
+  const maxVisible = 3;
 
-    ${uiState.viewMode === 'grid' ? renderGridMode(byDay) : renderListMode(byDay)}
+  const cellsHtml = model.monthData.cells
+    .map((cell) => {
+      const visible = cell.events.slice(0, maxVisible);
+      const hiddenCount = cell.events.length - visible.length;
+      const pillsHtml = visible
+        .map(
+          (ev) => `
+          <button
+            type="button"
+            class="gcal-month-pill ${ev.hasCollision ? 'is-collision' : ''}"
+            style="--event-color:${escapeHtml(ev.color)};"
+            data-open-event="${escapeHtml(ev.eventKey)}"
+            title="${escapeHtml(ev.hora)} — ${escapeHtml(ev.programName)}"
+          >
+            <span class="gcal-month-pill-time">${escapeHtml(ev.hora.replace(/\s+(AM|PM)$/, '$1'))}</span>
+            <span class="gcal-month-pill-name">${escapeHtml(ev.programName)}</span>
+          </button>
+        `
+        )
+        .join('');
+
+      return `
+        <div
+          class="gcal-month-cell ${cell.isOutside ? 'is-outside' : ''} ${cell.isToday ? 'is-today' : ''}"
+          data-quick-day="${escapeHtml(cell.dayName)}"
+          data-cell-date="${escapeHtml(cell.dateIso)}"
+        >
+          <div class="gcal-month-cell-top">
+            <button
+              type="button"
+              class="gcal-month-day-btn"
+              data-jump-week="${escapeHtml(cell.dateIso)}"
+              title="Ver semana del ${escapeHtml(formatDateShort(cell.dateIso))}"
+            >${cell.dayNumber}</button>
+            ${cell.hasCollision ? '<span style="font-size:0.68rem; color:#b91c1c; font-weight:700;" title="Choque de horario">⚠</span>' : ''}
+          </div>
+          ${pillsHtml}
+          ${
+            hiddenCount > 0
+              ? `<button type="button" class="gcal-month-more" data-open-day="${escapeHtml(cell.dateIso)}">+${hiddenCount} más</button>`
+              : ''
+          }
+        </div>
+      `;
+    })
+    .join('');
+
+  return `
+    <div class="gcal-month-wrap">
+      <div class="gcal-month-weekdays">
+        ${weekdays.map((w) => `<div class="gcal-month-weekday">${w}</div>`).join('')}
+      </div>
+      <div class="gcal-month-grid">
+        ${cellsHtml}
+      </div>
+    </div>
+  `;
+}
+
+function renderYearView(model) {
+  const shortWeekdays = ['L', 'M', 'M', 'J', 'V', 'S', 'D'];
+  return `
+    <div class="gcal-year-grid">
+      ${model.yearData.months
+        .map(
+          (m) => `
+          <section class="gcal-mini-month">
+            <button type="button" class="gcal-mini-month-title" data-jump-month="${m.monthIndex}">
+              ${escapeHtml(m.monthName)}
+            </button>
+            <div class="gcal-mini-grid">
+              ${shortWeekdays.map((w) => `<span class="gcal-mini-wd">${w}</span>`).join('')}
+              ${m.cells
+                .map((c) => {
+                  if (!c) return '<span></span>';
+                  const classes = [
+                    'gcal-mini-day',
+                    c.isToday ? 'is-today' : '',
+                    c.hasRotativoOrSpecial ? 'is-rotativo' : '',
+                  ]
+                    .filter(Boolean)
+                    .join(' ');
+                  return `
+                    <button
+                      type="button"
+                      class="${classes}"
+                      data-jump-week="${escapeHtml(c.dateIso)}"
+                      title="${escapeHtml(formatDateShort(c.dateIso))}${c.eventCount ? ` · ${c.eventCount} emisión(es)` : ''}"
+                    >
+                      <span>${c.dayNumber}</span>
+                      ${c.eventCount > 0 ? '<span class="gcal-mini-day-dot"></span>' : ''}
+                    </button>
+                  `;
+                })
+                .join('')}
+            </div>
+          </section>
+        `
+        )
+        .join('')}
+    </div>
+  `;
+}
+function renderHorariosView(container, model) {
+  const {
+    uiState,
+    rangeTitle,
+    onAirProgramas,
+    tiposPrograma,
+    categoriasPrograma,
+    weekCollisions,
+  } = model;
+
+  const progOptions = onAirProgramas
+    .map(
+      (p) =>
+        `<option value="${escapeHtml(p.ID_Programa)}" ${uiState.progFilter === p.ID_Programa ? 'selected' : ''}>${escapeHtml(p.Nombre_Programa)}</option>`
+    )
+    .join('');
+
+  const tipoOptions = (tiposPrograma || [])
+    .map((t) => String(t?.Nombre_Tipo || '').trim())
+    .filter(Boolean)
+    .map(
+      (tipo) =>
+        `<option value="${escapeHtml(tipo)}" ${uiState.tipoFilter === tipo ? 'selected' : ''}>${escapeHtml(tipo)}</option>`
+    )
+    .join('');
+
+  const categoriaOptions = (categoriasPrograma || [])
+    .map((c) => String(c?.Nombre_Categoria || '').trim())
+    .filter(Boolean)
+    .map(
+      (cat) =>
+        `<option value="${escapeHtml(cat)}" ${uiState.categoriaFilter === cat ? 'selected' : ''}>${escapeHtml(cat)}</option>`
+    )
+    .join('');
+
+  const bodyHtml =
+    uiState.viewMode === 'month'
+      ? renderMonthView(model)
+      : uiState.viewMode === 'year'
+        ? renderYearView(model)
+        : renderWeekView(model);
+
+  container.innerHTML = `
+    <div class="horarios-calendar-shell">
+      <div class="horarios-toolbar">
+        <div class="horarios-nav-group">
+          <button type="button" class="btn btn-secondary btn-sm" id="cal-btn-today">Hoy</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="cal-btn-prev" aria-label="Anterior">&lt;</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="cal-btn-next" aria-label="Siguiente">&gt;</button>
+          <h2 class="horarios-range-title">${escapeHtml(rangeTitle)}</h2>
+        </div>
+
+        <div class="horarios-controls">
+          <div class="segmented-group" style="display:inline-flex;">
+            <button type="button" class="segmented-btn ${uiState.viewMode === 'week' ? 'is-selected' : ''}" data-cal-view="week">Semana</button>
+            <button type="button" class="segmented-btn ${uiState.viewMode === 'month' ? 'is-selected' : ''}" data-cal-view="month">Mes</button>
+            <button type="button" class="segmented-btn ${uiState.viewMode === 'year' ? 'is-selected' : ''}" data-cal-view="year">Año</button>
+          </div>
+          <button type="button" class="btn btn-primary" id="btn-new-horario">+ Nuevo Horario</button>
+        </div>
+      </div>
+
+      <div class="horarios-filters-bar">
+        <div class="horarios-filters-inputs">
+          <select id="hor-prog-filter" class="select" aria-label="Filtrar por programa">
+            <option value="">Todos los programas (Al aire)</option>
+            ${progOptions}
+          </select>
+          <select id="hor-tipo-filter" class="select" aria-label="Filtrar por tipo de programa">
+            <option value="">Todos los tipos</option>
+            ${tipoOptions}
+          </select>
+          <select id="hor-categoria-filter" class="select" aria-label="Filtrar por categoría">
+            <option value="">Todas las categorías</option>
+            ${categoriaOptions}
+          </select>
+        </div>
+
+        <div style="display:flex; align-items:center; gap:var(--space-3); flex-wrap:wrap;">
+          ${
+            uiState.viewMode === 'week' && weekCollisions > 0
+              ? `<span class="horarios-collision-pill" role="status">⚠ ${weekCollisions} choque(s) esta semana</span>`
+              : ''
+          }
+          ${renderLegend(tiposPrograma)}
+        </div>
+      </div>
+
+      ${bodyHtml}
+    </div>
   `;
 }
 
@@ -6089,26 +7172,467 @@ function renderHorariosView(container, horarios, programas, uiState, totalCollis
 
 
 
+const MONTH_NAMES = [
+  'Enero',
+  'Febrero',
+  'Marzo',
+  'Abril',
+  'Mayo',
+  'Junio',
+  'Julio',
+  'Agosto',
+  'Septiembre',
+  'Octubre',
+  'Noviembre',
+  'Diciembre',
+];
+
+const SHORT_MONTH_NAMES = [
+  'ene',
+  'feb',
+  'mar',
+  'abr',
+  'may',
+  'jun',
+  'jul',
+  'ago',
+  'sep',
+  'oct',
+  'nov',
+  'dic',
+];
+
+const SHORT_DAY_NAMES = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
+
 const horariosUiState = {
-  viewMode: 'grid',
+  viewMode: 'week',
+  anchorDate: new Date(),
   progFilter: '',
-  onlyCollisions: false,
+  tipoFilter: '',
+  categoriaFilter: '',
 };
 
-function openQuickHorariosModal(existingHorario = null, onDone) {
+function toIsoDate(date) {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function parseIsoDate(iso) {
+  const [y, m, d] = String(iso || '').split('-').map(Number);
+  return new Date(y, (m || 1) - 1, d || 1);
+}
+
+function addDays(date, delta) {
+  const copy = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+  copy.setDate(copy.getDate() + delta);
+  return copy;
+}
+
+function getMondayOfWeek(date) {
+  const copy = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+  const jsDay = copy.getDay(); // 0=Sun..6=Sat
+  const diff = jsDay === 0 ? -6 : 1 - jsDay;
+  copy.setDate(copy.getDate() + diff);
+  return copy;
+}
+
+function getDayNameFromDate(date) {
+  const jsDay = date.getDay(); // 0=Sun..6=Sat
+  const idx = jsDay === 0 ? 6 : jsDay - 1;
+  return DIAS_SEMANA[idx];
+}
+
+function isOnAirProgram(prog) {
+  return normalizeTextKey(prog?.Estatus) === 'al aire';
+}
+
+function parseFechasEspecificas(raw) {
+  const unique = new Set();
+  for (const part of String(raw || '').split(',')) {
+    const clean = part.trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(clean)) unique.add(clean);
+  }
+  return Array.from(unique);
+}
+
+function getValidCategoriaName(prog, categoriasPrograma = []) {
+  const raw = normalizeTextKey(prog?.Categoria);
+  if (!raw) return '';
+  const match = (categoriasPrograma || []).find(
+    (c) => normalizeTextKey(c?.Nombre_Categoria) === raw
+  );
+  return match ? String(match.Nombre_Categoria || '').trim() : '';
+}
+
+function buildRotativoVigenciaText(prog) {
+  const fInicio = String(prog?.Fecha_Inicio || '').trim();
+  const fLimite = String(prog?.Fecha_Limite || '').trim();
+  const fechas = parseFechasEspecificas(prog?.Fechas_Especificas).sort();
+  const parts = [];
+  if (fInicio && fLimite) {
+    parts.push(`Del ${formatDateShort(fInicio)} al ${formatDateShort(fLimite)}`);
+  } else if (fInicio) {
+    parts.push(`Desde ${formatDateShort(fInicio)}`);
+  } else if (fLimite) {
+    parts.push(`Hasta ${formatDateShort(fLimite)}`);
+  }
+  if (fechas.length > 0) {
+    parts.push(`${fechas.length} fecha(s) específica(s): ${fechas.map(formatDateShort).join(', ')}`);
+  }
+  return parts.join(' · ');
+}
+
+function prepareCalendarContext(state) {
+  const data = state?.data || {};
+  const allProgramas = data.PROGRAMAS || [];
+  const allHorarios = data.HORARIOS || [];
+  const allTalentos = data.TALENTOS || [];
+  const tiposPrograma = data.CONFIG_TIPOS_PROGRAMA || data.tiposPrograma || [];
+  const categoriasPrograma =
+    data.configCategoriasPrograma || data.CONFIG_CATEGORIAS_PROGRAMA || [];
+
+  const talentosMap = new Map(allTalentos.map((t) => [t.ID_Talento, t]));
+  const onAirProgramas = allProgramas.filter(isOnAirProgram);
+
+  const filteredProgramas = onAirProgramas.filter((prog) => {
+    if (horariosUiState.progFilter && prog.ID_Programa !== horariosUiState.progFilter) {
+      return false;
+    }
+    const visualMeta = getProgramVisualMeta(prog, tiposPrograma);
+    if (
+      horariosUiState.tipoFilter &&
+      normalizeTextKey(visualMeta.tipo) !== normalizeTextKey(horariosUiState.tipoFilter)
+    ) {
+      return false;
+    }
+    if (
+      horariosUiState.categoriaFilter &&
+      normalizeTextKey(prog.Categoria) !== normalizeTextKey(horariosUiState.categoriaFilter)
+    ) {
+      return false;
+    }
+    return true;
+  });
+
+  const horariosByProg = new Map();
+  for (const h of allHorarios) {
+    const idProg = String(h?.ID_Programa || '').trim();
+    if (!idProg) continue;
+    const normHora = normalizeTime12h(h.Hora_Emision);
+    const startMin = timeToMinutes(normHora);
+    if (startMin === null) continue;
+    if (!horariosByProg.has(idProg)) horariosByProg.set(idProg, []);
+    horariosByProg.get(idProg).push({ ...h, Hora_Emision: normHora, startMin });
+  }
+
+  const enrichedProgramas = filteredProgramas.map((prog) => {
+    const visualMeta = getProgramVisualMeta(prog, tiposPrograma);
+    const isRotativo = normalizeTextKey(visualMeta.tipo).includes('rotativo');
+    const locutores = parseEnumList(prog.Locutores)
+      .map((id) => talentosMap.get(id))
+      .filter(Boolean);
+    const validCategoria = getValidCategoriaName(prog, categoriasPrograma);
+    const fechasEspecificas = parseFechasEspecificas(prog.Fechas_Especificas);
+    const fInicio = String(prog.Fecha_Inicio || '').trim();
+    const fLimite = String(prog.Fecha_Limite || '').trim();
+    return {
+      prog,
+      visualMeta,
+      isRotativo,
+      isSpecial: visualMeta.esEspecial,
+      locutores,
+      mainLocutor: locutores[0]?.Nombre_Completo || '',
+      validCategoria,
+      fechasEspecificas,
+      fInicio,
+      fLimite,
+      hasPeriod: Boolean(fInicio || fLimite),
+      hasSpecific: fechasEspecificas.length > 0,
+      horarios: horariosByProg.get(prog.ID_Programa) || [],
+    };
+  });
+
+  return {
+    onAirProgramas,
+    enrichedProgramas,
+    tiposPrograma,
+    categoriasPrograma,
+  };
+}
+
+function projectEventsForDate(dateObj, ctx) {
+  const dateIso = toIsoDate(dateObj);
+  const dayName = getDayNameFromDate(dateObj);
+  const dayKey = normalizeTextKey(dayName);
+  const events = [];
+
+  for (const item of ctx.enrichedProgramas) {
+    if (item.horarios.length === 0) continue;
+
+    let matchedHorarios = [];
+    let isUnconfiguredRotativo = false;
+
+    if (!item.isRotativo) {
+      matchedHorarios = item.horarios.filter((h) => normalizeTextKey(h.Dia_Semana) === dayKey);
+    } else if (item.hasSpecific) {
+      if (item.fechasEspecificas.includes(dateIso)) {
+        const byDay = item.horarios.filter((h) => normalizeTextKey(h.Dia_Semana) === dayKey);
+        if (byDay.length > 0) {
+          matchedHorarios = byDay;
+        } else {
+          const seenTimes = new Set();
+          matchedHorarios = item.horarios.filter((h) => {
+            if (seenTimes.has(h.Hora_Emision)) return false;
+            seenTimes.add(h.Hora_Emision);
+            return true;
+          });
+        }
+      }
+    } else if (item.hasPeriod) {
+      const inStart = !item.fInicio || dateIso >= item.fInicio;
+      const inEnd = !item.fLimite || dateIso <= item.fLimite;
+      if (inStart && inEnd) {
+        matchedHorarios = item.horarios.filter((h) => normalizeTextKey(h.Dia_Semana) === dayKey);
+      }
+    } else {
+      matchedHorarios = item.horarios.filter((h) => normalizeTextKey(h.Dia_Semana) === dayKey);
+      if (matchedHorarios.length > 0) isUnconfiguredRotativo = true;
+    }
+
+    for (const h of matchedHorarios) {
+      events.push({
+        eventKey: `${dateIso}__${h.ID_Horario}`,
+        dateIso,
+        dayName,
+        horario: h,
+        prog: item.prog,
+        programName: item.prog.Nombre_Programa || item.prog.ID_Programa,
+        hora: h.Hora_Emision,
+        startMin: h.startMin,
+        color: item.visualMeta.color,
+        tipo: item.visualMeta.tipo,
+        categoria: item.validCategoria,
+        locutores: item.locutores,
+        mainLocutor: item.mainLocutor,
+        isRotativo: item.isRotativo,
+        isSpecial: item.isSpecial,
+        isUnconfiguredRotativo,
+        hasCollision: false,
+        colIndex: 0,
+        totalCols: 1,
+      });
+    }
+  }
+
+  events.sort((a, b) => a.startMin - b.startMin || a.programName.localeCompare(b.programName));
+
+  // Mark collisions (same date, within < 30 min window)
+  for (let i = 0; i < events.length; i += 1) {
+    for (let j = i + 1; j < events.length; j += 1) {
+      if (Math.abs(events[i].startMin - events[j].startMin) < 30) {
+        events[i].hasCollision = true;
+        events[j].hasCollision = true;
+      }
+    }
+  }
+
+  return events;
+}
+
+function assignParallelColumns(events) {
+  if (!events.length) return events;
+  const WINDOW = 30;
+  // Build connected overlap clusters
+  let cluster = [];
+  let clusterEnd = -1;
+
+  const flushCluster = (grp) => {
+    if (!grp.length) return;
+    const colsEnd = [];
+    for (const ev of grp) {
+      let placedCol = -1;
+      for (let c = 0; c < colsEnd.length; c += 1) {
+        if (colsEnd[c] <= ev.startMin) {
+          placedCol = c;
+          break;
+        }
+      }
+      if (placedCol === -1) {
+        placedCol = colsEnd.length;
+        colsEnd.push(ev.startMin + WINDOW);
+      } else {
+        colsEnd[placedCol] = ev.startMin + WINDOW;
+      }
+      ev.colIndex = placedCol;
+    }
+    const total = colsEnd.length;
+    for (const ev of grp) ev.totalCols = total;
+  };
+
+  for (const ev of events) {
+    if (cluster.length === 0 || ev.startMin < clusterEnd) {
+      cluster.push(ev);
+      clusterEnd = Math.max(clusterEnd, ev.startMin + WINDOW);
+    } else {
+      flushCluster(cluster);
+      cluster = [ev];
+      clusterEnd = ev.startMin + WINDOW;
+    }
+  }
+  flushCluster(cluster);
+  return events;
+}
+
+function formatWeekRangeTitle(monday) {
+  const sunday = addDays(monday, 6);
+  const d1 = monday.getDate();
+  const d2 = sunday.getDate();
+  const m1 = SHORT_MONTH_NAMES[monday.getMonth()];
+  const m2 = SHORT_MONTH_NAMES[sunday.getMonth()];
+  const y1 = monday.getFullYear();
+  const y2 = sunday.getFullYear();
+
+  if (y1 !== y2) return `${d1} ${m1} ${y1} – ${d2} ${m2} ${y2}`;
+  if (m1 !== m2) return `${d1} ${m1} – ${d2} ${m2} ${y1}`;
+  return `${d1} – ${d2} ${m1} ${y1}`;
+}
+
+function buildWeekModel(anchorDate, ctx, eventRegistry) {
+  const monday = getMondayOfWeek(anchorDate);
+  const now = new Date();
+  const todayIso = toIsoDate(now);
+  const nowMinutes = now.getHours() * 60 + now.getMinutes();
+
+  let minHour = 6;
+  let maxHour = 23;
+  let weekCollisions = 0;
+
+  const weekDays = Array.from({ length: 7 }, (_, i) => {
+    const dateObj = addDays(monday, i);
+    const dateIso = toIsoDate(dateObj);
+    const events = assignParallelColumns(projectEventsForDate(dateObj, ctx));
+    for (const ev of events) {
+      eventRegistry.set(ev.eventKey, ev);
+      const h = Math.floor(ev.startMin / 60);
+      if (h < minHour) minHour = h;
+      if (h > maxHour) maxHour = h;
+      if (ev.hasCollision) weekCollisions += 1;
+    }
+    return {
+      dateIso,
+      dayName: DIAS_SEMANA[i],
+      shortName: SHORT_DAY_NAMES[i],
+      dayNumber: dateObj.getDate(),
+      isToday: dateIso === todayIso,
+      events,
+    };
+  });
+
+  return {
+    rangeTitle: formatWeekRangeTitle(monday),
+    weekCollisions,
+    weekData: {
+      weekDays,
+      startHour: minHour,
+      endHour: maxHour,
+      nowMinutes,
+      todayIso,
+    },
+  };
+}
+
+function buildMonthModel(anchorDate, ctx, eventRegistry) {
+  const year = anchorDate.getFullYear();
+  const month = anchorDate.getMonth();
+  const firstOfMonth = new Date(year, month, 1);
+  const gridStart = getMondayOfWeek(firstOfMonth);
+  const todayIso = toIsoDate(new Date());
+
+  // 6 weeks (42 days) or 5 weeks if month fits cleanly
+  const lastOfMonth = new Date(year, month + 1, 0);
+  const totalSpanDays = Math.ceil((lastOfMonth - gridStart) / 86400000) + 1;
+  const cellCount = totalSpanDays > 35 ? 42 : 35;
+
+  const cells = Array.from({ length: cellCount }, (_, i) => {
+    const dateObj = addDays(gridStart, i);
+    const dateIso = toIsoDate(dateObj);
+    const events = projectEventsForDate(dateObj, ctx);
+    for (const ev of events) eventRegistry.set(ev.eventKey, ev);
+    return {
+      dateIso,
+      dayName: getDayNameFromDate(dateObj),
+      dayNumber: dateObj.getDate(),
+      isOutside: dateObj.getMonth() !== month,
+      isToday: dateIso === todayIso,
+      hasCollision: events.some((e) => e.hasCollision),
+      events,
+    };
+  });
+
+  return {
+    rangeTitle: `${MONTH_NAMES[month]} ${year}`,
+    monthData: { cells },
+  };
+}
+
+function buildYearModel(anchorDate, ctx) {
+  const year = anchorDate.getFullYear();
+  const todayIso = toIsoDate(new Date());
+
+  const months = Array.from({ length: 12 }, (_, m) => {
+    const first = new Date(year, m, 1);
+    const daysInMonth = new Date(year, m + 1, 0).getDate();
+    const jsDay = first.getDay();
+    const leadingBlanks = jsDay === 0 ? 6 : jsDay - 1;
+
+    const cells = [];
+    for (let b = 0; b < leadingBlanks; b += 1) cells.push(null);
+
+    for (let d = 1; d <= daysInMonth; d += 1) {
+      const dateObj = new Date(year, m, d);
+      const dateIso = toIsoDate(dateObj);
+      const events = projectEventsForDate(dateObj, ctx);
+      cells.push({
+        dateIso,
+        dayNumber: d,
+        isToday: dateIso === todayIso,
+        eventCount: events.length,
+        hasRotativoOrSpecial: events.some((ev) => ev.isRotativo || ev.isSpecial),
+      });
+    }
+
+    return {
+      monthIndex: m,
+      monthName: MONTH_NAMES[m],
+      cells,
+    };
+  });
+
+  return {
+    rangeTitle: String(year),
+    yearData: { months },
+  };
+}
+
+function openHorarioFormModal({ existingHorario = null, prefillDay = '', prefillTime = '' } = {}, onDone) {
   const state = getState();
-  const programas = state.data.PROGRAMAS || [];
+  const onAirProgramas = (state.data.PROGRAMAS || []).filter(isOnAirProgram);
   const isEdit = Boolean(existingHorario?.ID_Horario);
 
-  if (programas.length === 0) {
-    showToast({ message: 'Primero crea al menos un programa para asignar horarios.', type: 'warning' });
+  if (onAirProgramas.length === 0) {
+    showToast({
+      message: 'No hay programas con estatus "Al aire". Activa al menos un programa primero.',
+      type: 'warning',
+    });
     return;
   }
 
-  const progOptions = programas
+  const progOptions = onAirProgramas
     .map(
       (p) =>
-        `<option value="${escapeHtml(p.ID_Programa)}" ${existingHorario?.ID_Programa === p.ID_Programa ? 'selected' : ''}>${escapeHtml(p.Nombre_Programa)} (${escapeHtml(p.Estatus)})</option>`
+        `<option value="${escapeHtml(p.ID_Programa)}" ${existingHorario?.ID_Programa === p.ID_Programa ? 'selected' : ''}>${escapeHtml(p.Nombre_Programa)}</option>`
     )
     .join('');
 
@@ -6117,15 +7641,18 @@ function openQuickHorariosModal(existingHorario = null, onDone) {
         (d) => `<option value="${d}" ${existingHorario.Dia_Semana === d ? 'selected' : ''}>${d}</option>`
       ).join('')}</select>`
     : `<div class="dias-check-grid">${DIAS_SEMANA.map(
-        (d) => `<label class="dias-check-item"><input type="checkbox" name="hor-dias" value="${d}" /><span>${d}</span></label>`
+        (d) =>
+          `<label class="dias-check-item"><input type="checkbox" name="hor-dias" value="${d}" ${prefillDay === d ? 'checked' : ''} /><span>${d}</span></label>`
       ).join('')}</div>`;
 
+  const initialHora = existingHorario?.Hora_Emision || prefillTime || '';
+
   openModal({
-    title: isEdit ? `Editar Horario (${existingHorario.ID_Horario})` : 'Carga Rápida de Horarios',
+    title: isEdit ? `Editar Horario (${existingHorario.ID_Horario})` : 'Nuevo Horario',
     bodyHtml: `
       <form id="hor-modal-form" class="form-grid" novalidate>
         <div class="form-field">
-          <label class="form-label" for="hor-prog-sel">Programa *</label>
+          <label class="form-label" for="hor-prog-sel">Programa (Al aire) *</label>
           <select id="hor-prog-sel" class="select">${progOptions}</select>
         </div>
         <div class="form-field">
@@ -6134,7 +7661,7 @@ function openQuickHorariosModal(existingHorario = null, onDone) {
         </div>
         <div class="form-field">
           <label class="form-label" for="hor-hora-inp">Hora de emisión (hh:mm AM/PM) *</label>
-          <input id="hor-hora-inp" class="input" type="text" placeholder="08:30 AM" value="${escapeHtml(existingHorario?.Hora_Emision || '')}" />
+          <input id="hor-hora-inp" class="input" type="text" placeholder="08:30 AM" value="${escapeHtml(initialHora)}" />
         </div>
         <p id="hor-form-err" class="form-error" role="alert" hidden></p>
       </form>
@@ -6196,7 +7723,11 @@ function openQuickHorariosModal(existingHorario = null, onDone) {
             dispatch({ type: 'UPSERT_RECORD', entity: 'HORARIOS', record: finalRec, idField: 'ID_Horario' });
           }
           if (collisionCount > 0) {
-            showToast({ message: `Guardado con ${collisionCount} choque(s) de horario detectado(s).`, type: 'warning', duration: 5000 });
+            showToast({
+              message: `Guardado con ${collisionCount} choque(s) de horario detectado(s).`,
+              type: 'warning',
+              duration: 5000,
+            });
           } else {
             showToast({ message: 'Horario(s) guardado(s).', type: 'success' });
           }
@@ -6211,52 +7742,1090 @@ function openQuickHorariosModal(existingHorario = null, onDone) {
     },
   });
 }
-function mountHorariosScreen(container) {
-  const paint = () => {
-    const all = selectHorariosConChoques();
-    const totalCollisions = all.filter((h) => h.hasCollision).length;
-    const filtered = all.filter((h) => {
-      if (horariosUiState.progFilter && h.ID_Programa !== horariosUiState.progFilter) return false;
-      if (horariosUiState.onlyCollisions && !h.hasCollision) return false;
-      return true;
-    });
 
-    renderHorariosView(container, filtered, getState().data.PROGRAMAS, horariosUiState, totalCollisions);
+function openEventDetailModal(ev, onChanged) {
+  const locutoresText = ev.locutores.length
+    ? ev.locutores.map((l) => l.Nombre_Completo).filter(Boolean).join(', ')
+    : 'Sin locutores asignados';
+  const vigenciaText = ev.isRotativo ? buildRotativoVigenciaText(ev.prog) : '';
 
-    container.querySelector('#hor-prog-filter')?.addEventListener('change', (e) => {
-      horariosUiState.progFilter = e.target.value;
-      paint();
-    });
-    container.querySelector('#hor-only-collisions')?.addEventListener('change', (e) => {
-      horariosUiState.onlyCollisions = e.target.checked;
-      paint();
-    });
-    container.querySelectorAll('[data-view-mode]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        horariosUiState.viewMode = btn.dataset.viewMode;
-        paint();
+  openModal({
+    title: ev.programName,
+    bodyHtml: `
+      <div class="gcal-detail-stripe" style="background-color:${escapeHtml(ev.color)};"></div>
+      <div class="gcal-detail-meta">
+        <div style="display:flex; flex-wrap:wrap; gap:var(--space-2);">
+          ${
+            ev.tipo
+              ? `<span class="badge" style="color:${escapeHtml(ev.color)}; border:1px solid ${escapeHtml(ev.color)}; background:transparent;">${escapeHtml(ev.tipo)}</span>`
+              : ''
+          }
+          ${ev.categoria ? `<span class="badge badge--info">${escapeHtml(ev.categoria)}</span>` : ''}
+          ${ev.hasCollision ? '<span class="badge badge--pendiente">⚠ Choque de horario</span>' : ''}
+        </div>
+        <p><strong>Día y hora:</strong> ${escapeHtml(ev.dayName)} (${escapeHtml(formatDateShort(ev.dateIso))}) · ${escapeHtml(ev.hora)}</p>
+        <p><strong>Locutores:</strong> ${escapeHtml(locutoresText)}</p>
+        ${vigenciaText ? `<p><strong>Vigencia rotativa:</strong> ${escapeHtml(vigenciaText)}</p>` : ''}
+        ${ev.isUnconfiguredRotativo ? '<p class="form-hint">Programa rotativo sin periodo ni fechas específicas configuradas aún.</p>' : ''}
+      </div>
+    `,
+    footerHtml: `
+      <button type="button" class="btn btn-secondary" data-modal-close>Cerrar</button>
+      <button type="button" class="btn btn-secondary" id="btn-detail-edit-hor">Editar horario</button>
+      <button type="button" class="btn btn-danger" id="btn-detail-del-hor">Eliminar horario</button>
+    `,
+    onMount: (panel, close) => {
+      panel.querySelector('[data-modal-close]')?.addEventListener('click', close);
+      panel.querySelector('#btn-detail-edit-hor')?.addEventListener('click', () => {
+        close();
+        openHorarioFormModal({ existingHorario: ev.horario }, onChanged);
       });
-    });
-    container.querySelector('#btn-quick-horarios')?.addEventListener('click', () => {
-      openQuickHorariosModal(null, paint);
-    });
-    container.querySelectorAll('[data-edit-hor]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const target = all.find((h) => h.ID_Horario === btn.dataset.editHor);
-        if (target) openQuickHorariosModal(target, paint);
-      });
-    });
-    container.querySelectorAll('[data-del-hor]').forEach((btn) => {
-      btn.addEventListener('click', async () => {
-        const id = btn.dataset.delHor;
-        if (!window.confirm(`¿Eliminar bloque horario ${id}?`)) return;
+      panel.querySelector('#btn-detail-del-hor')?.addEventListener('click', async () => {
+        const id = ev.horario.ID_Horario;
+        if (!window.confirm(`¿Eliminar el horario de "${ev.programName}" (${ev.dayName} ${ev.hora})?`)) {
+          return;
+        }
         try {
           await deleteRecord('HORARIOS', id);
           dispatch({ type: 'DELETE_RECORD', entity: 'HORARIOS', id, idField: 'ID_Horario' });
           showToast({ message: 'Horario eliminado.', type: 'success' });
-          paint();
+          close();
+          onChanged();
         } catch (err) {
           showToast({ message: err.message || 'No se pudo eliminar.', type: 'error' });
+        }
+      });
+    },
+  });
+}
+
+function openDayEventsModal(dateIso, dayName, events, onChanged) {
+  const listHtml = events.length
+    ? events
+        .map(
+          (ev) => `
+          <button
+            type="button"
+            class="gcal-month-pill ${ev.hasCollision ? 'is-collision' : ''}"
+            style="--event-color:${escapeHtml(ev.color)}; padding:0.45rem 0.65rem; font-size:var(--text-xs);"
+            data-day-ev-key="${escapeHtml(ev.eventKey)}"
+          >
+            <span class="gcal-month-pill-time">${escapeHtml(ev.hora)}</span>
+            <span class="gcal-month-pill-name">${escapeHtml(ev.programName)}</span>
+            ${ev.hasCollision ? '<span style="margin-left:auto; color:#b91c1c;">⚠</span>' : ''}
+          </button>
+        `
+        )
+        .join('')
+    : '<p class="form-hint">Sin emisiones para este día.</p>';
+
+  openModal({
+    title: `${dayName} · ${formatDateShort(dateIso)}`,
+    bodyHtml: `<div style="display:flex; flex-direction:column; gap:var(--space-2);">${listHtml}</div>`,
+    footerHtml: `
+      <button type="button" class="btn btn-secondary" data-modal-close>Cerrar</button>
+      <button type="button" class="btn btn-primary" id="btn-day-modal-add">+ Nuevo Horario</button>
+    `,
+    onMount: (panel, close) => {
+      panel.querySelector('[data-modal-close]')?.addEventListener('click', close);
+      panel.querySelector('#btn-day-modal-add')?.addEventListener('click', () => {
+        close();
+        openHorarioFormModal({ prefillDay: dayName }, onChanged);
+      });
+      panel.querySelectorAll('[data-day-ev-key]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const ev = events.find((item) => item.eventKey === btn.dataset.dayEvKey);
+          if (ev) {
+            close();
+            openEventDetailModal(ev, onChanged);
+          }
+        });
+      });
+    },
+  });
+}
+function mountHorariosScreen(container) {
+  const paint = () => {
+    const state = getState();
+    const ctx = prepareCalendarContext(state);
+    const eventRegistry = new Map();
+
+    let viewModel;
+    if (horariosUiState.viewMode === 'month') {
+      viewModel = buildMonthModel(horariosUiState.anchorDate, ctx, eventRegistry);
+    } else if (horariosUiState.viewMode === 'year') {
+      viewModel = buildYearModel(horariosUiState.anchorDate, ctx);
+    } else {
+      viewModel = buildWeekModel(horariosUiState.anchorDate, ctx, eventRegistry);
+    }
+
+    renderHorariosView(container, {
+      uiState: horariosUiState,
+      onAirProgramas: ctx.onAirProgramas,
+      tiposPrograma: ctx.tiposPrograma,
+      categoriasPrograma: ctx.categoriasPrograma,
+      rangeTitle: viewModel.rangeTitle,
+      weekCollisions: viewModel.weekCollisions || 0,
+      weekData: viewModel.weekData,
+      monthData: viewModel.monthData,
+      yearData: viewModel.yearData,
+    });
+
+    // Temporal navigation
+    container.querySelector('#cal-btn-today')?.addEventListener('click', () => {
+      horariosUiState.anchorDate = new Date();
+      paint();
+    });
+    container.querySelector('#cal-btn-prev')?.addEventListener('click', () => {
+      const d = horariosUiState.anchorDate;
+      if (horariosUiState.viewMode === 'month') {
+        horariosUiState.anchorDate = new Date(d.getFullYear(), d.getMonth() - 1, 1);
+      } else if (horariosUiState.viewMode === 'year') {
+        horariosUiState.anchorDate = new Date(d.getFullYear() - 1, d.getMonth(), 1);
+      } else {
+        horariosUiState.anchorDate = addDays(d, -7);
+      }
+      paint();
+    });
+    container.querySelector('#cal-btn-next')?.addEventListener('click', () => {
+      const d = horariosUiState.anchorDate;
+      if (horariosUiState.viewMode === 'month') {
+        horariosUiState.anchorDate = new Date(d.getFullYear(), d.getMonth() + 1, 1);
+      } else if (horariosUiState.viewMode === 'year') {
+        horariosUiState.anchorDate = new Date(d.getFullYear() + 1, d.getMonth(), 1);
+      } else {
+        horariosUiState.anchorDate = addDays(d, 7);
+      }
+      paint();
+    });
+
+    // View mode switch
+    container.querySelectorAll('[data-cal-view]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        horariosUiState.viewMode = btn.dataset.calView;
+        paint();
+      });
+    });
+
+    // Filters
+    container.querySelector('#hor-prog-filter')?.addEventListener('change', (e) => {
+      horariosUiState.progFilter = e.target.value;
+      paint();
+    });
+    container.querySelector('#hor-tipo-filter')?.addEventListener('change', (e) => {
+      horariosUiState.tipoFilter = e.target.value;
+      paint();
+    });
+    container.querySelector('#hor-categoria-filter')?.addEventListener('change', (e) => {
+      horariosUiState.categoriaFilter = e.target.value;
+      paint();
+    });
+
+    // New schedule
+    container.querySelector('#btn-new-horario')?.addEventListener('click', () => {
+      openHorarioFormModal({}, paint);
+    });
+
+    // Event clicks (Week & Month)
+    container.querySelectorAll('[data-open-event]').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const ev = eventRegistry.get(btn.dataset.openEvent);
+        if (ev) openEventDetailModal(ev, paint);
+      });
+    });
+
+    // Quick-add on empty week slot or month cell
+    container.querySelectorAll('[data-quick-day]').forEach((el) => {
+      el.addEventListener('click', (e) => {
+        if (
+          e.target.closest('[data-open-event]') ||
+          e.target.closest('[data-jump-week]') ||
+          e.target.closest('[data-open-day]')
+        ) {
+          return;
+        }
+        openHorarioFormModal(
+          {
+            prefillDay: el.dataset.quickDay || '',
+            prefillTime: el.dataset.quickTime || '',
+          },
+          paint
+        );
+      });
+    });
+
+    // Month "+N más"
+    container.querySelectorAll('[data-open-day]').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const dateIso = btn.dataset.openDay;
+        const cell = viewModel.monthData?.cells.find((c) => c.dateIso === dateIso);
+        if (cell) openDayEventsModal(cell.dateIso, cell.dayName, cell.events, paint);
+      });
+    });
+
+    // Jump to week (from Month day number or Year day)
+    container.querySelectorAll('[data-jump-week]').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        horariosUiState.anchorDate = parseIsoDate(btn.dataset.jumpWeek);
+        horariosUiState.viewMode = 'week';
+        paint();
+      });
+    });
+
+    // Jump to month (from Year view month title)
+    container.querySelectorAll('[data-jump-month]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const year = horariosUiState.anchorDate.getFullYear();
+        horariosUiState.anchorDate = new Date(year, Number(btn.dataset.jumpMonth), 1);
+        horariosUiState.viewMode = 'month';
+        paint();
+      });
+    });
+  };
+
+  paint();
+  return null;
+}
+
+
+/* --- src/screens/redes/redes.view.js --- */
+
+const REDES_FOTO_OPTIONS = ['Sin empezar', 'Listo'];
+const REDES_PIECE_OPTIONS = ['Sin empezar', 'Listo', 'Por publicar', 'Publicado'];
+const REDES_ESTADOS_GENERALES = ['Sin empezar', 'En proceso', 'Por publicar', 'Completo'];
+
+function redesGetPieceSelectClass(value) {
+  const norm = normalizeTextKey(value);
+  if (norm === 'publicado') return 'is-publicado';
+  if (norm === 'por publicar') return 'is-por-publicar';
+  if (norm === 'listo') return 'is-listo';
+  return '';
+}
+
+function redesGetEstadoGeneralBadgeClass(estado) {
+  const norm = normalizeTextKey(estado);
+  if (norm === 'completo') return 'badge--aire';
+  if (norm === 'por publicar') return 'badge--proceso';
+  if (norm === 'en proceso') return 'badge--info';
+  return 'badge--fuera';
+}
+
+function redesRenderPieceSelect(idPrograma, field, currentVal, options) {
+  const optsHtml = options
+    .map(
+      (opt) =>
+        `<option value="${escapeHtml(opt)}" ${normalizeTextKey(currentVal) === normalizeTextKey(opt) ? 'selected' : ''}>${escapeHtml(opt)}</option>`
+    )
+    .join('');
+
+  return `
+    <select
+      class="select redes-piece-select ${redesGetPieceSelectClass(currentVal)}"
+      data-piece-prog="${escapeHtml(idPrograma)}"
+      data-piece-field="${escapeHtml(field)}"
+      aria-label="${escapeHtml(field)}"
+    >
+      ${optsHtml}
+    </select>
+  `;
+}
+
+function redesRenderDriveActions(item, compact = false) {
+  const hasVideo = Boolean(item.Video_Drive_Url);
+  const folderLabel = compact ? '📁 Carpeta' : '📁 Carpeta Drive';
+  const syncLabel = compact ? '🔄 Sincronizar' : '🔄 Sincronizar / Archivos';
+
+  return `
+    <div class="redes-drive-actions">
+      <button
+        type="button"
+        class="btn btn-sm ${hasVideo ? 'btn-primary' : 'btn-secondary'}"
+        data-open-video="${escapeHtml(item.ID_Programa)}"
+        ${hasVideo ? '' : 'disabled title="Sube un video a la carpeta y pulsa Sincronizar Drive, o pega un enlace"'}
+      >▶ Abrir video</button>
+      <button
+        type="button"
+        class="btn btn-secondary btn-sm"
+        data-open-folder="${escapeHtml(item.ID_Programa)}"
+        title="${item.Carpeta_Drive_Url ? 'Abrir subcarpeta en Drive' : 'Crear o ubicar subcarpeta en Drive'}"
+      >${folderLabel}</button>
+      <button
+        type="button"
+        class="btn btn-secondary btn-sm"
+        data-sync-files="${escapeHtml(item.ID_Programa)}"
+      >${syncLabel}</button>
+    </div>
+  `;
+}
+
+function redesRenderAllProgramsTable(items) {
+  if (items.length === 0) {
+    return `
+      <section class="empty-state">
+        <h3 class="empty-state-title">Sin programas para mostrar</h3>
+        <p class="empty-state-desc">Ajusta la búsqueda o los filtros activos.</p>
+      </section>
+    `;
+  }
+
+  const rowsHtml = items
+    .map((item) => {
+      const prog = item.programa;
+      return `
+        <tr>
+          <td>
+            <div class="redes-table-prog">
+              <strong>${escapeHtml(prog.Nombre_Programa)}</strong>
+              <div class="redes-table-prog-meta">
+                <span class="badge ${getStatusBadgeClass(prog.Estatus)}">${escapeHtml(prog.Estatus)}</span>
+                ${
+                  item.tipo
+                    ? `<span class="badge" style="color:${escapeHtml(item.color)}; border:1px solid ${escapeHtml(item.color)}; background:transparent;">${escapeHtml(item.tipo)}</span>`
+                    : ''
+                }
+              </div>
+            </div>
+          </td>
+          <td>${redesRenderPieceSelect(item.ID_Programa, 'Foto', item.Foto, REDES_FOTO_OPTIONS)}</td>
+          <td>${redesRenderPieceSelect(item.ID_Programa, 'Historia_Horario', item.Historia_Horario, REDES_PIECE_OPTIONS)}</td>
+          <td>${redesRenderPieceSelect(item.ID_Programa, 'Post', item.Post, REDES_PIECE_OPTIONS)}</td>
+          <td>${redesRenderPieceSelect(item.ID_Programa, 'Video_Promocional', item.Video_Promocional, REDES_PIECE_OPTIONS)}</td>
+          <td>
+            <span class="badge ${redesGetEstadoGeneralBadgeClass(item.Estado_General)}">${escapeHtml(item.Estado_General)}</span>
+          </td>
+          <td>
+            <div class="redes-notes-cell">
+              ${
+                item.Notas_Pendientes
+                  ? `<span class="redes-notes-snippet" title="${escapeHtml(item.Notas_Pendientes)}">${escapeHtml(item.Notas_Pendientes)}</span>`
+                  : '<span class="form-hint">Sin notas</span>'
+              }
+              <button type="button" class="btn btn-ghost btn-sm" style="align-self:flex-start; padding:0.1rem 0.35rem;" data-edit-notes="${escapeHtml(item.ID_Programa)}">✎ Notas</button>
+            </div>
+          </td>
+          <td>${redesRenderDriveActions(item)}</td>
+        </tr>
+      `;
+    })
+    .join('');
+
+  return `
+    <div class="card" style="padding:0; overflow:hidden;">
+      <div class="table-wrap">
+        <table class="table">
+          <thead>
+            <tr>
+              <th>Programa</th>
+              <th>Foto</th>
+              <th>Historia Horario</th>
+              <th>Post</th>
+              <th>Video Promo</th>
+              <th>Estado General</th>
+              <th>Notas</th>
+              <th>Drive / Video</th>
+            </tr>
+          </thead>
+          <tbody>${rowsHtml}</tbody>
+        </table>
+      </div>
+    </div>
+  `;
+}
+
+function redesRenderQueueView(items, uiState) {
+  const queueHeader = `
+    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:var(--space-2); margin-bottom:var(--space-2);">
+      <label class="locutor-check-item" style="cursor:pointer;">
+        <input id="redes-queue-include-ready" type="checkbox" ${uiState.includeListoInQueue ? 'checked' : ''} />
+        <span>Incluir también piezas en estado Listo</span>
+      </label>
+      <span class="form-hint">${items.length} programa(s) en cola</span>
+    </div>
+  `;
+
+  if (items.length === 0) {
+    return `
+      ${queueHeader}
+      <section class="empty-state">
+        <h3 class="empty-state-title">Cola por publicar vacía</h3>
+        <p class="empty-state-desc">No hay programas con piezas en estado "Por publicar"${uiState.includeListoInQueue ? ' o "Listo"' : ''}.</p>
+      </section>
+    `;
+  }
+
+  const cardsHtml = items
+    .map((item) => {
+      const prog = item.programa;
+      const scheduleLabel = item.primarySchedule
+        ? `${item.primarySchedule.Dia_Semana} · ${item.primarySchedule.Hora_Emision} (${item.horariosCount} ${item.horariosCount === 1 ? 'emisión' : 'emisiones'})`
+        : 'Sin horario asignado';
+
+      const quickButtons = [];
+      const checkTargets = [
+        { field: 'Historia_Horario', label: 'Historia Horario', targetValue: 'Publicado' },
+        { field: 'Post', label: 'Post', targetValue: 'Publicado' },
+        { field: 'Video_Promocional', label: 'Video Promo', targetValue: 'Publicado' },
+      ];
+      for (const t of checkTargets) {
+        const val = item[t.field];
+        const norm = normalizeTextKey(val);
+        if (norm === 'por publicar' || (uiState.includeListoInQueue && norm === 'listo')) {
+          quickButtons.push(`
+            <button
+              type="button"
+              class="btn btn-primary btn-sm"
+              data-quick-publish="${escapeHtml(item.ID_Programa)}"
+              data-quick-field="${escapeHtml(t.field)}"
+              data-quick-val="Publicado"
+            >✓ Marcar ${escapeHtml(t.label)} como Publicado</button>
+          `);
+        }
+      }
+      if (uiState.includeListoInQueue && normalizeTextKey(item.Foto) === 'sin empezar') {
+        quickButtons.push(`
+          <button
+            type="button"
+            class="btn btn-secondary btn-sm"
+            data-quick-publish="${escapeHtml(item.ID_Programa)}"
+            data-quick-field="Foto"
+            data-quick-val="Listo"
+          >✓ Marcar Foto como Listo</button>
+        `);
+      }
+
+      return `
+        <article class="card redes-queue-card">
+          <div class="redes-queue-header">
+            <div style="display:flex; flex-direction:column; gap:0.3rem;">
+              <div style="display:flex; align-items:center; gap:var(--space-2); flex-wrap:wrap;">
+                <strong style="font-size:var(--text-base);">${escapeHtml(prog.Nombre_Programa)}</strong>
+                <span class="badge ${getStatusBadgeClass(prog.Estatus)}">${escapeHtml(prog.Estatus)}</span>
+                <span class="badge ${redesGetEstadoGeneralBadgeClass(item.Estado_General)}">${escapeHtml(item.Estado_General)}</span>
+              </div>
+              <div style="display:flex; align-items:center; gap:var(--space-2); flex-wrap:wrap;">
+                <span class="redes-queue-schedule">🕒 ${escapeHtml(scheduleLabel)}</span>
+                ${
+                  item.Notas_Pendientes
+                    ? `<span class="form-hint"><strong>Nota:</strong> ${escapeHtml(item.Notas_Pendientes)}</span>`
+                    : ''
+                }
+              </div>
+            </div>
+            ${redesRenderDriveActions(item, true)}
+          </div>
+
+          <div class="redes-queue-pieces">
+            <span class="form-hint"><strong>Foto:</strong> ${escapeHtml(item.Foto)}</span>
+            <span class="form-hint">· <strong>Historia:</strong> ${escapeHtml(item.Historia_Horario)}</span>
+            <span class="form-hint">· <strong>Post:</strong> ${escapeHtml(item.Post)}</span>
+            <span class="form-hint">· <strong>Video:</strong> ${escapeHtml(item.Video_Promocional)}</span>
+          </div>
+
+          ${
+            quickButtons.length > 0
+              ? `<div class="redes-queue-pieces">${quickButtons.join('')}</div>`
+              : ''
+          }
+        </article>
+      `;
+    })
+    .join('');
+
+  return `${queueHeader}<div class="redes-queue-list">${cardsHtml}</div>`;
+}
+function renderRedesView(container, model) {
+  const { items, kpis, uiState } = model;
+
+  const kpiCards = [
+    { key: 'Completo', label: 'Completos', value: kpis.Completo },
+    { key: 'Por publicar', label: 'Por publicar', value: kpis['Por publicar'] },
+    { key: 'En proceso', label: 'En proceso', value: kpis['En proceso'] },
+    { key: 'Sin empezar', label: 'Sin empezar', value: kpis['Sin empezar'] },
+  ];
+
+  const estadoOptions = REDES_ESTADOS_GENERALES.map(
+    (est) =>
+      `<option value="${escapeHtml(est)}" ${uiState.estadoFilter === est ? 'selected' : ''}>${escapeHtml(est)}</option>`
+  ).join('');
+
+  const estatusOptions = ESTATUS_PROGRAMA.map(
+    (st) =>
+      `<option value="${escapeHtml(st)}" ${uiState.estatusFilter === st ? 'selected' : ''}>${escapeHtml(st)}</option>`
+  ).join('');
+
+  container.innerHTML = `
+    <div class="redes-shell">
+      <div class="redes-kpis">
+        ${kpiCards
+          .map(
+            (k) => `
+            <button
+              type="button"
+              class="redes-kpi-card ${uiState.estadoFilter === k.key ? 'is-active' : ''}"
+              data-kpi-filter="${escapeHtml(k.key)}"
+            >
+              <span class="redes-kpi-label">${escapeHtml(k.label)}</span>
+              <span class="redes-kpi-value">${k.value}</span>
+            </button>
+          `
+          )
+          .join('')}
+      </div>
+
+      <div class="redes-toolbar">
+        <div class="segmented-group" style="display:inline-flex;">
+          <button type="button" class="segmented-btn ${uiState.mode === 'all' ? 'is-selected' : ''}" data-redes-mode="all">Todos los programas</button>
+          <button type="button" class="segmented-btn ${uiState.mode === 'queue' ? 'is-selected' : ''}" data-redes-mode="queue">Cola por publicar (por horario)</button>
+        </div>
+
+        <div class="redes-filters">
+          <input id="redes-search" type="search" class="input" placeholder="Buscar programa..." value="${escapeHtml(uiState.search)}" aria-label="Buscar programa" />
+          <select id="redes-estado-filter" class="select" aria-label="Filtrar por estado general">
+            <option value="">Todos los estados</option>
+            ${estadoOptions}
+          </select>
+          <select id="redes-estatus-filter" class="select" aria-label="Filtrar por estatus del programa">
+            <option value="">Todos los estatus</option>
+            ${estatusOptions}
+          </select>
+        </div>
+      </div>
+
+      ${uiState.mode === 'queue' ? redesRenderQueueView(items, uiState) : redesRenderAllProgramsTable(items)}
+    </div>
+  `;
+}
+
+
+/* --- src/screens/redes/redes.logic.js --- */
+
+
+
+
+
+
+const REDES_DAY_ORDER_MAP = new Map(
+  DIAS_SEMANA.map((dia, index) => [normalizeTextKey(dia), index])
+);
+
+const redesUiState = {
+  mode: 'all',
+  search: '',
+  estadoFilter: '',
+  estatusFilter: '',
+  includeListoInQueue: false,
+};
+
+function redesNormalizePieceStatus(raw, isFoto = false) {
+  const norm = normalizeTextKey(raw);
+  if (!norm || norm === 'sin empezar') return 'Sin empezar';
+  if (norm === 'listo') return 'Listo';
+  if (isFoto) return 'Sin empezar';
+  if (norm === 'publicar' || norm === 'por publicar') return 'Por publicar';
+  if (norm === 'publicado') return 'Publicado';
+  return 'Sin empezar';
+}
+
+function redesComputeEstadoGeneral(pieces) {
+  const foto = redesNormalizePieceStatus(pieces.Foto, true);
+  const historia = redesNormalizePieceStatus(pieces.Historia_Horario);
+  const post = redesNormalizePieceStatus(pieces.Post);
+  const video = redesNormalizePieceStatus(pieces.Video_Promocional);
+
+  if (
+    foto === 'Sin empezar' &&
+    historia === 'Sin empezar' &&
+    post === 'Sin empezar' &&
+    video === 'Sin empezar'
+  ) {
+    return 'Sin empezar';
+  }
+  if (
+    foto === 'Listo' &&
+    historia === 'Publicado' &&
+    post === 'Publicado' &&
+    video === 'Publicado'
+  ) {
+    return 'Completo';
+  }
+  if (
+    historia === 'Por publicar' ||
+    post === 'Por publicar' ||
+    video === 'Por publicar'
+  ) {
+    return 'Por publicar';
+  }
+  return 'En proceso';
+}
+
+function redesGetHorarioSortRank(h) {
+  const dayIdx = REDES_DAY_ORDER_MAP.get(normalizeTextKey(h?.Dia_Semana)) ?? 99;
+  const mins = timeToMinutes(h?.Hora_Emision) ?? 9999;
+  return dayIdx * 1440 + mins;
+}
+
+function redesBuildItems(state) {
+  const data = state?.data || {};
+  const programas = data.PROGRAMAS || [];
+  const controlRedes = data.controlRedes || data.CONTROL_REDES || [];
+  const horarios = data.HORARIOS || [];
+  const tiposPrograma = data.CONFIG_TIPOS_PROGRAMA || data.tiposPrograma || [];
+
+  const controlByProg = new Map();
+  for (const row of controlRedes) {
+    const idProg = String(row?.ID_Programa || '').trim();
+    if (idProg && !controlByProg.has(idProg)) {
+      controlByProg.set(idProg, row);
+    }
+  }
+
+  const horariosByProg = new Map();
+  for (const h of horarios) {
+    const idProg = String(h?.ID_Programa || '').trim();
+    if (!idProg) continue;
+    if (!horariosByProg.has(idProg)) horariosByProg.set(idProg, []);
+    horariosByProg.get(idProg).push(h);
+  }
+
+  return programas.map((prog) => {
+    const existing = controlByProg.get(prog.ID_Programa) || null;
+    const Foto = redesNormalizePieceStatus(existing?.Foto, true);
+    const Historia_Horario = redesNormalizePieceStatus(existing?.Historia_Horario);
+    const Post = redesNormalizePieceStatus(existing?.Post);
+    const Video_Promocional = redesNormalizePieceStatus(existing?.Video_Promocional);
+    const Estado_General = redesComputeEstadoGeneral({
+      Foto,
+      Historia_Horario,
+      Post,
+      Video_Promocional,
+    });
+
+    const progHorarios = [...(horariosByProg.get(prog.ID_Programa) || [])].sort(
+      (a, b) => redesGetHorarioSortRank(a) - redesGetHorarioSortRank(b)
+    );
+    const primarySchedule = progHorarios[0] || null;
+    const visualMeta = getProgramVisualMeta(prog, tiposPrograma);
+
+    return {
+      ID_Control: existing?.ID_Control || '',
+      ID_Programa: prog.ID_Programa,
+      programa: prog,
+      tipo: visualMeta.tipo,
+      color: visualMeta.color,
+      Foto,
+      Historia_Horario,
+      Post,
+      Video_Promocional,
+      Estado_General,
+      Notas_Pendientes: String(existing?.Notas_Pendientes || ''),
+      Carpeta_Drive_Id: String(existing?.Carpeta_Drive_Id || '').trim(),
+      Carpeta_Drive_Url: String(existing?.Carpeta_Drive_Url || '').trim(),
+      Video_Drive_Url: String(existing?.Video_Drive_Url || '').trim(),
+      primarySchedule,
+      scheduleRank: primarySchedule ? redesGetHorarioSortRank(primarySchedule) : Number.MAX_SAFE_INTEGER,
+      horariosCount: progHorarios.length,
+    };
+  });
+}
+
+function redesComputeKpis(items) {
+  const counts = {
+    Completo: 0,
+    'Por publicar': 0,
+    'En proceso': 0,
+    'Sin empezar': 0,
+  };
+  for (const item of items) {
+    if (counts[item.Estado_General] !== undefined) {
+      counts[item.Estado_General] += 1;
+    }
+  }
+  return counts;
+}
+
+function redesFilterItems(items) {
+  const term = normalizeTextKey(redesUiState.search);
+  const filtered = items.filter((item) => {
+    if (term && !normalizeTextKey(item.programa?.Nombre_Programa).includes(term)) {
+      return false;
+    }
+    if (redesUiState.estadoFilter && item.Estado_General !== redesUiState.estadoFilter) {
+      return false;
+    }
+    if (redesUiState.estatusFilter && item.programa?.Estatus !== redesUiState.estatusFilter) {
+      return false;
+    }
+
+    if (redesUiState.mode === 'queue') {
+      const hasPorPublicar =
+        item.Estado_General === 'Por publicar' ||
+        item.Historia_Horario === 'Por publicar' ||
+        item.Post === 'Por publicar' ||
+        item.Video_Promocional === 'Por publicar';
+      const hasListo =
+        item.Foto === 'Listo' ||
+        item.Historia_Horario === 'Listo' ||
+        item.Post === 'Listo' ||
+        item.Video_Promocional === 'Listo';
+      if (redesUiState.includeListoInQueue) {
+        return hasPorPublicar || hasListo;
+      }
+      return hasPorPublicar;
+    }
+
+    return true;
+  });
+
+  if (redesUiState.mode === 'queue') {
+    filtered.sort(
+      (a, b) =>
+        a.scheduleRank - b.scheduleRank ||
+        String(a.programa?.Nombre_Programa || '').localeCompare(
+          String(b.programa?.Nombre_Programa || '')
+        )
+    );
+  }
+  return filtered;
+}
+
+async function redesPersistUpdate(item, patch, onDone) {
+  const state = getState();
+  const list = state.data.controlRedes || state.data.CONTROL_REDES || [];
+  const nextPieces = {
+    Foto: patch.Foto !== undefined ? redesNormalizePieceStatus(patch.Foto, true) : item.Foto,
+    Historia_Horario:
+      patch.Historia_Horario !== undefined
+        ? redesNormalizePieceStatus(patch.Historia_Horario)
+        : item.Historia_Horario,
+    Post: patch.Post !== undefined ? redesNormalizePieceStatus(patch.Post) : item.Post,
+    Video_Promocional:
+      patch.Video_Promocional !== undefined
+        ? redesNormalizePieceStatus(patch.Video_Promocional)
+        : item.Video_Promocional,
+  };
+
+  const record = {
+    ID_Control: item.ID_Control || generateNextId('RED', list, 'ID_Control'),
+    ID_Programa: item.ID_Programa,
+    ...nextPieces,
+    Estado_General: redesComputeEstadoGeneral(nextPieces),
+    Notas_Pendientes:
+      patch.Notas_Pendientes !== undefined ? patch.Notas_Pendientes : item.Notas_Pendientes,
+    Carpeta_Drive_Id:
+      patch.Carpeta_Drive_Id !== undefined ? patch.Carpeta_Drive_Id : item.Carpeta_Drive_Id,
+    Carpeta_Drive_Url:
+      patch.Carpeta_Drive_Url !== undefined ? patch.Carpeta_Drive_Url : item.Carpeta_Drive_Url,
+    Video_Drive_Url:
+      patch.Video_Drive_Url !== undefined ? patch.Video_Drive_Url : item.Video_Drive_Url,
+  };
+
+  try {
+    const saved = await saveRecord('CONTROL_REDES', record);
+    const finalRec = saved?.ID_Control ? { ...record, ...saved } : record;
+    dispatch({
+      type: 'UPSERT_RECORD',
+      entity: 'CONTROL_REDES',
+      record: finalRec,
+      idField: 'ID_Control',
+    });
+    showToast({
+      message: `Control de Redes actualizado (${item.programa?.Nombre_Programa || item.ID_Programa}).`,
+      type: 'success',
+    });
+    onDone();
+  } catch (err) {
+    showToast({ message: err.message || 'Error al guardar Control de Redes.', type: 'error' });
+    onDone();
+  }
+}
+
+function redesOpenNotesModal(item, onDone) {
+  openModal({
+    title: `Notas — ${item.programa?.Nombre_Programa || item.ID_Programa}`,
+    bodyHtml: `
+      <form id="redes-notes-form" class="form-grid" novalidate>
+        <div class="form-field">
+          <label class="form-label" for="redes-notes-input">Notas pendientes</label>
+          <textarea id="redes-notes-input" class="textarea" rows="4" placeholder="Indicaciones para fotografía, diseño o publicación...">${escapeHtml(item.Notas_Pendientes)}</textarea>
+        </div>
+      </form>
+    `,
+    footerHtml: `
+      <button type="button" class="btn btn-secondary" data-modal-close>Cancelar</button>
+      <button type="submit" form="redes-notes-form" class="btn btn-primary" id="btn-save-redes-notes">Guardar notas</button>
+    `,
+    onMount: (panel, close) => {
+      panel.querySelector('[data-modal-close]')?.addEventListener('click', close);
+      panel.querySelector('#redes-notes-form')?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const saveBtn = panel.querySelector('#btn-save-redes-notes');
+        saveBtn.disabled = true;
+        const notes = panel.querySelector('#redes-notes-input').value.trim();
+        await redesPersistUpdate(item, { Notas_Pendientes: notes }, () => {
+          close();
+          onDone();
+        });
+      });
+    },
+  });
+}
+
+function redesFormatFileSize(bytes) {
+  const num = Number(bytes || 0);
+  if (!num) return '—';
+  if (num < 1024) return `${num} B`;
+  if (num < 1048576) return `${(num / 1024).toFixed(1)} KB`;
+  return `${(num / 1048576).toFixed(1)} MB`;
+}
+
+function redesFormatIsoShort(iso) {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '—';
+  return d.toLocaleDateString('es-VE', { day: '2-digit', month: '2-digit', year: 'numeric' });
+}
+
+function redesOpenDriveFilesModal(item, syncResult, onDone) {
+  const files = Array.isArray(syncResult?.files) ? syncResult.files : [];
+  const folderUrl = syncResult?.folderUrl || item.Carpeta_Drive_Url;
+  const currentVideoUrl = syncResult?.videoUrl || item.Video_Drive_Url;
+
+  const filesHtml = files.length
+    ? files
+        .map(
+          (f) => `
+          <div class="redes-file-row">
+            <div style="min-width:0;">
+              <div style="display:flex; align-items:center; gap:var(--space-2); flex-wrap:wrap;">
+                <strong style="font-size:var(--text-xs); word-break:break-word;">${escapeHtml(f.name)}</strong>
+                ${f.isVideo ? '<span class="badge badge--aire">Video</span>' : ''}
+              </div>
+              <span class="form-hint">${escapeHtml(redesFormatFileSize(f.size))} · ${escapeHtml(redesFormatIsoShort(f.lastUpdated))}</span>
+            </div>
+            <a href="${escapeHtml(f.url)}" target="_blank" rel="noopener" class="btn btn-secondary btn-sm">Abrir</a>
+          </div>
+        `
+        )
+        .join('')
+    : '<p class="form-hint">No se encontraron archivos dentro de la subcarpeta de Drive.</p>';
+
+  openModal({
+    title: `Archivos en Drive — ${item.programa?.Nombre_Programa || item.ID_Programa}`,
+    size: 'lg',
+    bodyHtml: `
+      <div class="form-grid">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:var(--space-2);">
+          <span class="form-hint">${files.length} archivo(s) detectado(s)</span>
+          ${
+            folderUrl
+              ? `<a href="${escapeHtml(folderUrl)}" target="_blank" rel="noopener" class="btn btn-secondary btn-sm">📁 Abrir carpeta en Drive</a>`
+              : ''
+          }
+        </div>
+        <div class="redes-files-list">${filesHtml}</div>
+        <form id="redes-manual-video-form" class="form-field" style="padding-top:var(--space-2); border-top:1px solid var(--color-border-default);">
+          <label class="form-label" for="redes-manual-video-url">Enlace de video en Drive (opcional / manual)</label>
+          <div style="display:flex; gap:var(--space-2); flex-wrap:wrap;">
+            <input id="redes-manual-video-url" class="input" type="url" placeholder="https://drive.google.com/file/d/..." value="${escapeHtml(currentVideoUrl)}" style="flex:1;" />
+            <button type="submit" class="btn btn-primary btn-sm" id="btn-save-manual-video">Guardar enlace</button>
+          </div>
+        </form>
+      </div>
+    `,
+    footerHtml: '<button type="button" class="btn btn-secondary" data-modal-close>Cerrar</button>',
+    onMount: (panel, close) => {
+      panel.querySelector('[data-modal-close]')?.addEventListener('click', close);
+      panel.querySelector('#redes-manual-video-form')?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const url = panel.querySelector('#redes-manual-video-url').value.trim();
+        const saveBtn = panel.querySelector('#btn-save-manual-video');
+        saveBtn.disabled = true;
+        await redesPersistUpdate(
+          {
+            ...item,
+            Carpeta_Drive_Id: syncResult?.folderId || item.Carpeta_Drive_Id,
+            Carpeta_Drive_Url: folderUrl || item.Carpeta_Drive_Url,
+          },
+          { Video_Drive_Url: url },
+          () => {
+            close();
+            onDone();
+          }
+        );
+      });
+    },
+  });
+}
+
+function redesOpenFolderLinkFallbackModal(programName, folderUrl) {
+  openModal({
+    title: `Carpeta Drive — ${programName}`,
+    bodyHtml: `
+      <div class="form-grid">
+        <p class="form-hint">La subcarpeta en Google Drive está lista. Si tu navegador bloqueó la ventana emergente, ábrela directamente desde aquí:</p>
+        <a href="${escapeHtml(folderUrl)}" target="_blank" rel="noopener" class="btn btn-primary" style="justify-self:start;">📁 Abrir carpeta en Google Drive</a>
+      </div>
+    `,
+    footerHtml: '<button type="button" class="btn btn-secondary" data-modal-close>Cerrar</button>',
+    onMount: (panel, close) => {
+      panel.querySelector('[data-modal-close]')?.addEventListener('click', close);
+    },
+  });
+}
+function mountRedesScreen(container) {
+  const paint = () => {
+    const state = getState();
+    const allItems = redesBuildItems(state);
+    const kpis = redesComputeKpis(allItems);
+    const items = redesFilterItems(allItems);
+
+    renderRedesView(container, {
+      items,
+      kpis,
+      uiState: redesUiState,
+    });
+
+    container.querySelectorAll('[data-kpi-filter]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const key = btn.dataset.kpiFilter;
+        redesUiState.estadoFilter = redesUiState.estadoFilter === key ? '' : key;
+        paint();
+      });
+    });
+
+    container.querySelectorAll('[data-redes-mode]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        redesUiState.mode = btn.dataset.redesMode;
+        paint();
+      });
+    });
+
+    const searchEl = container.querySelector('#redes-search');
+    searchEl?.addEventListener('input', (e) => {
+      redesUiState.search = e.target.value;
+      const pos = e.target.selectionStart;
+      paint();
+      const next = container.querySelector('#redes-search');
+      if (next) {
+        next.focus();
+        next.setSelectionRange(pos, pos);
+      }
+    });
+    container.querySelector('#redes-estado-filter')?.addEventListener('change', (e) => {
+      redesUiState.estadoFilter = e.target.value;
+      paint();
+    });
+    container.querySelector('#redes-estatus-filter')?.addEventListener('change', (e) => {
+      redesUiState.estatusFilter = e.target.value;
+      paint();
+    });
+    container.querySelector('#redes-queue-include-ready')?.addEventListener('change', (e) => {
+      redesUiState.includeListoInQueue = e.target.checked;
+      paint();
+    });
+
+    container.querySelectorAll('[data-piece-prog]').forEach((sel) => {
+      sel.addEventListener('change', async () => {
+        const item = allItems.find((i) => i.ID_Programa === sel.dataset.pieceProg);
+        if (!item) return;
+        sel.disabled = true;
+        await redesPersistUpdate(item, { [sel.dataset.pieceField]: sel.value }, paint);
+      });
+    });
+
+    container.querySelectorAll('[data-quick-publish]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const item = allItems.find((i) => i.ID_Programa === btn.dataset.quickPublish);
+        if (!item) return;
+        btn.disabled = true;
+        await redesPersistUpdate(item, { [btn.dataset.quickField]: btn.dataset.quickVal }, paint);
+      });
+    });
+
+    container.querySelectorAll('[data-edit-notes]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const item = allItems.find((i) => i.ID_Programa === btn.dataset.editNotes);
+        if (item) redesOpenNotesModal(item, paint);
+      });
+    });
+
+    container.querySelectorAll('[data-open-video]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const item = allItems.find((i) => i.ID_Programa === btn.dataset.openVideo);
+        if (item?.Video_Drive_Url) {
+          window.open(item.Video_Drive_Url, '_blank', 'noopener');
+        }
+      });
+    });
+
+    container.querySelectorAll('[data-open-folder]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const item = allItems.find((i) => i.ID_Programa === btn.dataset.openFolder);
+        if (!item) return;
+        if (item.Carpeta_Drive_Url) {
+          window.open(item.Carpeta_Drive_Url, '_blank', 'noopener');
+          return;
+        }
+        btn.disabled = true;
+        try {
+          const res = await ensureRedesFolder({
+            idPrograma: item.ID_Programa,
+            nombrePrograma: item.programa?.Nombre_Programa || '',
+          });
+          if (res?.record?.ID_Control) {
+            dispatch({
+              type: 'UPSERT_RECORD',
+              entity: 'CONTROL_REDES',
+              record: res.record,
+              idField: 'ID_Control',
+            });
+          }
+          if (res?.folderUrl) {
+            const opened = window.open(res.folderUrl, '_blank', 'noopener');
+            if (!opened) {
+              redesOpenFolderLinkFallbackModal(item.programa?.Nombre_Programa || item.ID_Programa, res.folderUrl);
+            } else {
+              showToast({ message: 'Carpeta de Drive creada/vinculada.', type: 'success' });
+            }
+          }
+          paint();
+        } catch (err) {
+          showToast({ message: err.message || 'No se pudo acceder a Drive.', type: 'error' });
+          btn.disabled = false;
+        }
+      });
+    });
+
+    container.querySelectorAll('[data-sync-files]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const item = allItems.find((i) => i.ID_Programa === btn.dataset.syncFiles);
+        if (!item) return;
+        btn.disabled = true;
+        const prevText = btn.textContent;
+        btn.textContent = 'Sincronizando...';
+        try {
+          const res = await syncRedesFiles({
+            idPrograma: item.ID_Programa,
+            nombrePrograma: item.programa?.Nombre_Programa || '',
+            folderId: item.Carpeta_Drive_Id,
+          });
+          if (res?.record?.ID_Control) {
+            dispatch({
+              type: 'UPSERT_RECORD',
+              entity: 'CONTROL_REDES',
+              record: res.record,
+              idField: 'ID_Control',
+            });
+          }
+          paint();
+          redesOpenDriveFilesModal(item, res, paint);
+        } catch (err) {
+          showToast({ message: err.message || 'No se pudo sincronizar Drive.', type: 'error' });
+          btn.disabled = false;
+          btn.textContent = prevText;
         }
       });
     });
@@ -6749,6 +9318,7 @@ function mountConfiguracionScreen(container) {
 
 
 
+
 function getModeStatusLabel(state) {
   if (!state.connected) return { text: 'Sin conexión', cls: 'mode-pill--disconnected' };
   if (state.mode === 'gas-native') return { text: 'Producción GAS', cls: 'mode-pill--connected' };
@@ -6903,6 +9473,7 @@ function bootstrap() {
   registerScreen('talentos', withConnectionGuard(mountTalentosScreen));
   registerScreen('programas', withConnectionGuard(mountProgramasScreen));
   registerScreen('horarios', withConnectionGuard(mountHorariosScreen));
+  registerScreen('redes', withConnectionGuard(mountRedesScreen));
   registerScreen('configuracion', withConnectionGuard(mountConfiguracionScreen));
 
   subscribe((state) => {

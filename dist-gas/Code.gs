@@ -64,6 +64,16 @@ function getCoverBase64(payload) {
   return getCoverBase64FromDrive(payload);
 }
 
+function ensureRedesFolder(payload) {
+  assertNativeAuthorized_();
+  return ensureRedesFolderInDrive(payload);
+}
+
+function syncRedesFiles(payload) {
+  assertNativeAuthorized_();
+  return syncRedesFilesFromDrive(payload);
+}
+
 /* --- Helpers internos de enrutamiento puente --- */
 
 function handleBridgeGet_(e, action) {
@@ -90,6 +100,10 @@ function dispatchAction_(action, payload) {
       return uploadCoverToDrive(payload);
     case 'getCoverBase64':
       return getCoverBase64FromDrive(payload);
+    case 'ensureRedesFolder':
+      return ensureRedesFolderInDrive(payload);
+    case 'syncRedesFiles':
+      return syncRedesFilesFromDrive(payload);
     default:
       throw new Error('Acción no soportada en endpoint GAS: ' + action);
   }
