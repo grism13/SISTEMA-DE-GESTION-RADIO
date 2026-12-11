@@ -49,6 +49,52 @@ function renderTiposCard(tipos) {
   `;
 }
 
+function isCategoriaActiva(val) {
+  const norm = String(val ?? 'TRUE').trim().toLowerCase();
+  return norm !== 'false' && norm !== 'no' && norm !== '0';
+}
+
+function renderCategoriasCard(categorias) {
+  const rows = categorias.length
+    ? categorias
+        .map((c) => {
+          const activa = isCategoriaActiva(c.Activa);
+          return `
+            <tr>
+              <td><code>${escapeHtml(c.ID_Categoria)}</code></td>
+              <td><strong>${escapeHtml(c.Nombre_Categoria)}</strong></td>
+              <td>
+                <span class="badge ${activa ? 'badge--aire' : 'badge--fuera'}">${activa ? 'Activa' : 'Inactiva'}</span>
+              </td>
+              <td class="config-row-actions">
+                <button type="button" class="btn btn-secondary btn-sm" data-edit-categoria="${escapeHtml(c.ID_Categoria)}">Editar</button>
+                <button type="button" class="btn btn-danger btn-sm" data-del-categoria="${escapeHtml(c.ID_Categoria)}">Eliminar</button>
+              </td>
+            </tr>
+          `;
+        })
+        .join('')
+    : '<tr><td colspan="4" class="form-hint">No hay categorías de programa configuradas.</td></tr>';
+
+  return `
+    <section class="card">
+      <div class="card-header">
+        <div>
+          <h2 class="card-title">Categorías de Programas</h2>
+          <p class="form-hint">Catálogo dinámico para <code>CONFIG_CATEGORIAS_PROGRAMA</code></p>
+        </div>
+        <button type="button" class="btn btn-primary btn-sm" id="btn-new-categoria">+ Nueva Categoría</button>
+      </div>
+      <div class="table-wrap">
+        <table class="table">
+          <thead><tr><th>ID</th><th>Nombre</th><th>Estado</th><th></th></tr></thead>
+          <tbody>${rows}</tbody>
+        </table>
+      </div>
+    </section>
+  `;
+}
+
 function renderCatalogoCard(catalogo) {
   const rows = catalogo.length
     ? catalogo
@@ -87,10 +133,11 @@ function renderCatalogoCard(catalogo) {
   `;
 }
 
-export function renderConfiguracionView(container, tipos, catalogo) {
+export function renderConfiguracionView(container, tipos, categorias, catalogo) {
   container.innerHTML = `
     <div class="config-grid">
       ${renderTiposCard(tipos)}
+      ${renderCategoriasCard(categorias)}
       ${renderCatalogoCard(catalogo)}
     </div>
   `;

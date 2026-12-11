@@ -24,7 +24,7 @@ import { FALLBACK_COVER_URI, renderProgramaDetailView, renderProgramasGridView }
 
 function attachCoverFallbackListeners(root) {
   if (!root || typeof root.querySelectorAll !== 'function') return;
-  root.querySelectorAll('img[data-cover-file-id], img[data-cover-path]').forEach((img) => {
+  root.querySelectorAll('img[data-cover-file-id], img[data-cover-path], img[data-cover-needs-fallback="1"]').forEach((img) => {
     const handleFallback = async () => {
       if (img.dataset.coverTriedBase64 === '1') {
         img.src = FALLBACK_COVER_URI;
@@ -40,13 +40,17 @@ function attachCoverFallbackListeners(root) {
       try {
         const res = await getCoverBase64({ fileId, path });
         img.src = res?.dataUrl || FALLBACK_COVER_URI;
-      } catch {
+      } catch (err) {
+        console.warn('[CoverFallback]', err);
         img.src = FALLBACK_COVER_URI;
       }
     };
 
     img.addEventListener('error', handleFallback);
-    if (img.complete && img.naturalWidth === 0 && img.getAttribute('src') !== FALLBACK_COVER_URI) {
+    if (
+      img.dataset.coverNeedsFallback === '1' ||
+      (img.complete && img.naturalWidth === 0)
+    ) {
       handleFallback();
     }
   });
@@ -56,6 +60,7 @@ const programasUiState = {
   search: '',
   statusFilter: '',
   tipoFilter: '',
+  categoriaFilter: '',
   selectedId: null,
 };
 
@@ -63,18 +68,26 @@ function getTiposProgramaList(state = getState()) {
   return state?.data?.CONFIG_TIPOS_PROGRAMA || state?.data?.tiposPrograma || [];
 }
 
+function getCategoriasProgramaList(state = getState()) {
+  return state?.data?.configCategoriasPrograma || state?.data?.CONFIG_CATEGORIAS_PROGRAMA || [];
+}
+
 function filterProgramas(list, tiposPrograma) {
   const term = programasUiState.search.trim().toLowerCase();
   const tipoFilterNorm = normalizeTextKey(programasUiState.tipoFilter);
+  const categoriaFilterNorm = normalizeTextKey(programasUiState.categoriaFilter);
   return list.filter((p) => {
     if (programasUiState.statusFilter && p.Estatus !== programasUiState.statusFilter) return false;
     if (tipoFilterNorm) {
       const meta = getProgramVisualMeta(p, tiposPrograma);
       if (normalizeTextKey(meta.tipo) !== tipoFilterNorm) return false;
     }
+    if (categoriaFilterNorm && normalizeTextKey(p.Categoria) !== categoriaFilterNorm) {
+      return false;
+    }
     if (!term) return true;
     const locNames = (p.locutores || []).map((l) => l.Nombre_Completo).join(' ');
-    return [p.Nombre_Programa, p.Descripcion, p.ID_Programa, p.Tipo_Programa, locNames]
+    return [p.Nombre_Programa, p.Descripcion, p.ID_Programa, p.Tipo_Programa, p.Categoria, locNames]
       .join(' ')
       .toLowerCase()
       .includes(term);
@@ -141,6 +154,25 @@ function openProgramaFormModal(prog = null, onCompleted) {
     tipoOptionsList.push({ Nombre_Tipo: initialTipo, Color: getProgramTypeColor(initialTipo, allTipos) });
   }
 
+  const allCategorias = getCategoriasProgramaList(state);
+  const activeCategorias = allCategorias.filter((c) => {
+    const norm = String(c.Activa ?? 'TRUE').trim().toLowerCase();
+    return norm !== 'false' && norm !== 'no' && norm !== '0';
+  });
+  const matchedCat = allCategorias.find(
+    (c) => normalizeTextKey(c.Nombre_Categoria) === normalizeTextKey(prog?.Categoria)
+  );
+  const selectedCategoria = matchedCat ? String(matchedCat.Nombre_Categoria || '').trim() : '';
+  const categoriaOptionsList = [...activeCategorias];
+  if (
+    selectedCategoria &&
+    !categoriaOptionsList.some(
+      (c) => normalizeTextKey(c.Nombre_Categoria) === normalizeTextKey(selectedCategoria)
+    )
+  ) {
+    categoriaOptionsList.push(matchedCat);
+  }
+
   let selectedStatus = prog?.Estatus || 'En proceso';
   const selectedLocutores = new Set(parseEnumList(prog?.Locutores));
   const horariosDraft = (prog?.horarios || []).map((h) => ({ ...h }));
@@ -170,6 +202,18 @@ function openProgramaFormModal(prog = null, onCompleted) {
                 .join('')}
             </select>
           </div>
+        </div>
+        <div class="form-field">
+          <label class="form-label" for="prog-categoria">Categoría</label>
+          <select id="prog-categoria" class="select">
+            <option value="" ${!selectedCategoria ? 'selected' : ''}>Sin categoría</option>
+            ${categoriaOptionsList
+              .map(
+                (c) =>
+                  `<option value="${escapeHtml(c.Nombre_Categoria)}" ${normalizeTextKey(selectedCategoria) === normalizeTextKey(c.Nombre_Categoria) ? 'selected' : ''}>${escapeHtml(c.Nombre_Categoria)}</option>`
+              )
+              .join('')}
+          </select>
         </div>
       </div>
 
@@ -234,7 +278,7 @@ function openProgramaFormModal(prog = null, onCompleted) {
       <div class="form-field">
         <label class="form-label" for="prog-cover-file">Portada (imagen o URL)</label>
         <div style="display:flex; gap:var(--space-3); align-items:center; flex-wrap:wrap;">
-          <img id="prog-cover-preview" src="${escapeHtml(initialCoverPreview)}" data-cover-file-id="${escapeHtml(prog?.Imagen_Portada_FileId || '')}" data-cover-path="${escapeHtml(prog?.Imagen_Portada && !/^(https?:\/\/|data:image\/)/i.test(prog.Imagen_Portada) ? prog.Imagen_Portada : '')}" alt="Vista previa" style="width:5.5rem; height:4.1rem; object-fit:cover; border-radius:var(--radius-sm); border:1px solid var(--color-border-default); background:#0f172a;" />
+          <img id="prog-cover-preview" src="${escapeHtml(initialCoverPreview)}" data-cover-file-id="${escapeHtml(prog?.Imagen_Portada_FileId || '')}" data-cover-path="${escapeHtml(prog?.Imagen_Portada && !/^(https?:\/\/|data:image\/)/i.test(prog.Imagen_Portada) ? prog.Imagen_Portada : '')}"${initialCoverPreview === FALLBACK_COVER_URI && (prog?.Imagen_Portada_FileId || (prog?.Imagen_Portada && !/^(https?:\/\/|data:image\/)/i.test(prog.Imagen_Portada))) ? ' data-cover-needs-fallback="1"' : ''} alt="Vista previa" style="width:5.5rem; height:4.1rem; object-fit:cover; border-radius:var(--radius-sm); border:1px solid var(--color-border-default); background:#0f172a;" />
           <input id="prog-cover-file" type="file" accept="image/*" class="input" style="max-width:16rem;" />
           <input id="prog-cover-url" type="text" class="input" placeholder="o pega URL / ruta de portada" value="${escapeHtml(prog?.Imagen_Portada || '')}" style="flex:1;" />
         </div>
@@ -423,9 +467,10 @@ function openProgramaFormModal(prog = null, onCompleted) {
           Imagen_Portada: rawCoverUrl,
           Observaciones_Motivo: panel.querySelector('#prog-obs').value.trim(),
           Tipo_Programa: tipoVal,
-          Categoria: isSpecial ? 'Programación Especial' : 'Diario / Rotativo',
+          Categoria: panel.querySelector('#prog-categoria').value,
           Fecha_Inicio: isSpecial ? panel.querySelector('#prog-f-inicio').value : '',
           Fecha_Limite: isSpecial ? panel.querySelector('#prog-f-limite').value : '',
+          Fechas_Especificas: prog?.Fechas_Especificas || '',
           Pub_Historia: prog?.Pub_Historia || '',
           Pub_Feed: prog?.Pub_Feed || '',
           Pub_Video_Promo: prog?.Pub_Video_Promo || '',
@@ -534,6 +579,7 @@ export function mountProgramasScreen(container, state, options = {}) {
   const paint = () => {
     const currentState = getState();
     const tiposPrograma = getTiposProgramaList(currentState);
+    const categoriasPrograma = getCategoriasProgramaList(currentState);
     const all = selectProgramasEnriquecidos(currentState);
     const filtered = filterProgramas(all, tiposPrograma);
     const activeProg = programasUiState.selectedId
@@ -564,7 +610,7 @@ export function mountProgramasScreen(container, state, options = {}) {
         });
       });
     } else {
-      renderProgramasGridView(container, filtered, programasUiState, tiposPrograma);
+      renderProgramasGridView(container, filtered, programasUiState, tiposPrograma, categoriasPrograma);
       attachCoverFallbackListeners(container);
 
       const searchEl = container.querySelector('#prog-search');
@@ -584,6 +630,10 @@ export function mountProgramasScreen(container, state, options = {}) {
       });
       container.querySelector('#prog-tipo-filter')?.addEventListener('change', (e) => {
         programasUiState.tipoFilter = e.target.value;
+        paint();
+      });
+      container.querySelector('#prog-categoria-filter')?.addEventListener('change', (e) => {
+        programasUiState.categoriaFilter = e.target.value;
         paint();
       });
       container.querySelector('#btn-new-programa')?.addEventListener('click', () => {

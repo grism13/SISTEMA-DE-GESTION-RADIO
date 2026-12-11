@@ -34,6 +34,7 @@ var SCHEMA_SPEC_ = {
     'Pub_Historia',
     'Pub_Feed',
     'Pub_Video_Promo',
+    'Fechas_Especificas',
   ],
   HORARIOS: [
     'ID_Horario',
@@ -46,6 +47,11 @@ var SCHEMA_SPEC_ = {
     'Nombre_Tipo',
     'Color',
     'Activo',
+  ],
+  CONFIG_CATEGORIAS_PROGRAMA: [
+    'ID_Categoria',
+    'Nombre_Categoria',
+    'Activa',
   ],
   CONTROL_REDES: [
     'ID_Control',
@@ -63,6 +69,15 @@ var BASE_TIPOS_PROGRAMA_ = [
   { ID_Tipo: 'TIPO-001', Nombre_Tipo: 'Programación Fija', Color: '#208CE0', Activo: 'Sí' },
   { ID_Tipo: 'TIPO-002', Nombre_Tipo: 'Rotativo', Color: '#F39200', Activo: 'Sí' },
   { ID_Tipo: 'TIPO-003', Nombre_Tipo: 'Programación Especial', Color: '#8B5CF6', Activo: 'Sí' },
+];
+
+var BASE_CATEGORIAS_PROGRAMA_ = [
+  { ID_Categoria: 'CAT-001', Nombre_Categoria: 'Ambiental', Activa: 'TRUE' },
+  { ID_Categoria: 'CAT-002', Nombre_Categoria: 'Deportivo', Activa: 'TRUE' },
+  { ID_Categoria: 'CAT-003', Nombre_Categoria: 'Cultural', Activa: 'TRUE' },
+  { ID_Categoria: 'CAT-004', Nombre_Categoria: 'Educativo', Activa: 'TRUE' },
+  { ID_Categoria: 'CAT-005', Nombre_Categoria: 'Tecnológico', Activa: 'TRUE' },
+  { ID_Categoria: 'CAT-006', Nombre_Categoria: 'Entretenimiento', Activa: 'TRUE' },
 ];
 
 var CONTROL_REDES_SEED_ = [
@@ -102,6 +117,7 @@ function ensureSchema() {
   }
 
   seedTiposProgramaIfEmpty_(ss);
+  seedCategoriasProgramaIfEmpty_(ss);
   backfillProgramasTipoIfEmpty_(ss);
   configureControlRedesValidations_(ss);
   seedControlRedesIfEmpty_(ss);
@@ -177,6 +193,19 @@ function seedTiposProgramaIfEmpty_(ss) {
 
   var info = getHeaderMap_(sheet);
   var rows = BASE_TIPOS_PROGRAMA_.map(function (item) {
+    return info.headers.map(function (h) {
+      return item[h] !== undefined ? item[h] : '';
+    });
+  });
+  sheet.getRange(2, 1, rows.length, info.headers.length).setValues(rows);
+}
+
+function seedCategoriasProgramaIfEmpty_(ss) {
+  var sheet = ss.getSheetByName('CONFIG_CATEGORIAS_PROGRAMA');
+  if (!sheet || hasDataRows_(sheet)) return;
+
+  var info = getHeaderMap_(sheet);
+  var rows = BASE_CATEGORIAS_PROGRAMA_.map(function (item) {
     return info.headers.map(function (h) {
       return item[h] !== undefined ? item[h] : '';
     });

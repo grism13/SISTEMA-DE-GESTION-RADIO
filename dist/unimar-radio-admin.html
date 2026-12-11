@@ -1918,6 +1918,7 @@ const SCHEMA_ENTITIES = [
   'HORARIOS',
   'CATALOGO_ACADEMICO',
   'CONFIG_TIPOS_PROGRAMA',
+  'CONFIG_CATEGORIAS_PROGRAMA',
   'CONTROL_REDES',
 ];
 function createEmptyDataset() {
@@ -1927,6 +1928,8 @@ function createEmptyDataset() {
     HORARIOS: [],
     CATALOGO_ACADEMICO: [],
     CONFIG_TIPOS_PROGRAMA: [],
+    CONFIG_CATEGORIAS_PROGRAMA: [],
+    configCategoriasPrograma: [],
     CONTROL_REDES: [],
     controlRedes: [],
   };
@@ -2087,6 +2090,7 @@ function detectEntityFromHeaders(rows) {
   if (keys.includes('ID_Programa') || keys.includes('Nombre_Programa')) return 'PROGRAMAS';
   if (keys.includes('Decanato') && keys.includes('Carrera')) return 'CATALOGO_ACADEMICO';
   if (keys.includes('ID_Tipo') || keys.includes('Nombre_Tipo')) return 'CONFIG_TIPOS_PROGRAMA';
+  if (keys.includes('ID_Categoria') || keys.includes('Nombre_Categoria')) return 'CONFIG_CATEGORIAS_PROGRAMA';
   return null;
 }
 
@@ -2098,8 +2102,15 @@ function normalizeInitialDataset(raw) {
     : Array.isArray(raw?.CONTROL_REDES)
       ? raw.CONTROL_REDES
       : [];
+  const categorias = Array.isArray(raw?.configCategoriasPrograma)
+    ? raw.configCategoriasPrograma
+    : Array.isArray(raw?.CONFIG_CATEGORIAS_PROGRAMA)
+      ? raw.CONFIG_CATEGORIAS_PROGRAMA
+      : [];
   merged.CONTROL_REDES = redes;
   merged.controlRedes = redes;
+  merged.CONFIG_CATEGORIAS_PROGRAMA = categorias;
+  merged.configCategoriasPrograma = categorias;
   return merged;
 }
 
@@ -2170,7 +2181,12 @@ async function loadCsvDataset(cfg) {
       if (!res.ok) throw new Error(`No se pudo descargar CSV (${slot}): HTTP ${res.status}`);
       const text = await res.text();
       const parsed = parseCsvText(text);
-      const normalizedSlot = slot === 'controlRedes' ? 'CONTROL_REDES' : slot;
+      const normalizedSlot =
+        slot === 'controlRedes'
+          ? 'CONTROL_REDES'
+          : slot === 'configCategoriasPrograma' || slot === 'categoriasPrograma'
+            ? 'CONFIG_CATEGORIAS_PROGRAMA'
+            : slot;
       const detected = SCHEMA_ENTITIES.includes(normalizedSlot)
         ? normalizedSlot
         : detectEntityFromHeaders(parsed);
@@ -2182,6 +2198,9 @@ async function loadCsvDataset(cfg) {
       } else if (detected === 'CONTROL_REDES') {
         dataset.CONTROL_REDES = parsed;
         dataset.controlRedes = parsed;
+      } else if (detected === 'CONFIG_CATEGORIAS_PROGRAMA') {
+        dataset.CONFIG_CATEGORIAS_PROGRAMA = parsed;
+        dataset.configCategoriasPrograma = parsed;
       } else if (detected && dataset[detected]) {
         dataset[detected] = parsed;
       }
@@ -2195,6 +2214,9 @@ async function loadCsvDataset(cfg) {
 function resolveApiEntity(entity) {
   if (entity === 'controlRedes') return 'CONTROL_REDES';
   if (entity === 'tiposPrograma') return 'CONFIG_TIPOS_PROGRAMA';
+  if (entity === 'configCategoriasPrograma' || entity === 'categoriasPrograma') {
+    return 'CONFIG_CATEGORIAS_PROGRAMA';
+  }
   return entity;
 }
 
@@ -2204,10 +2226,13 @@ function getIdKey(entity) {
     TALENTOS: 'ID_Talento',
     HORARIOS: 'ID_Horario',
     CONFIG_TIPOS_PROGRAMA: 'ID_Tipo',
+    CONFIG_CATEGORIAS_PROGRAMA: 'ID_Categoria',
     CATALOGO_ACADEMICO: '_rowKey',
     CONTROL_REDES: 'ID_Control',
     controlRedes: 'ID_Control',
     tiposPrograma: 'ID_Tipo',
+    configCategoriasPrograma: 'ID_Categoria',
+    categoriasPrograma: 'ID_Categoria',
   };
   return map[entity] || 'id';
 }
@@ -2237,6 +2262,9 @@ function mutateCsvOverlay(action, entity, payload) {
 
   if (canonicalEntity === 'CONTROL_REDES') {
     dataset.controlRedes = dataset.CONTROL_REDES;
+  }
+  if (canonicalEntity === 'CONFIG_CATEGORIAS_PROGRAMA') {
+    dataset.configCategoriasPrograma = dataset.CONFIG_CATEGORIAS_PROGRAMA;
   }
 
   localStorage.setItem(CSV_OVERLAY_KEY, JSON.stringify(dataset));
@@ -2486,16 +2514,29 @@ function timeToMinutes(timeStr) {
   return hour * 60 + min;
 }
 function resolveCoverUrl(programOrValue) {
+  if (programOrValue && typeof programOrValue === 'object') {
+    const directUrl = String(programOrValue.Imagen_Portada_Url || '').trim();
+    if (directUrl) {
+      if (/^(https?:\/\/|data:image\/)/i.test(directUrl)) return directUrl;
+      if (/^[a-zA-Z0-9_-]{20,}$/.test(directUrl)) {
+        return `https://drive.google.com/thumbnail?id=${directUrl}&sz=w800`;
+      }
+    }
+    const fileId = String(programOrValue.Imagen_Portada_FileId || '').trim();
+    if (/^[a-zA-Z0-9_-]{20,}$/.test(fileId)) {
+      return `https://drive.google.com/thumbnail?id=${fileId}&sz=w800`;
+    }
+  }
+
   const raw =
     programOrValue && typeof programOrValue === 'object'
-      ? String(programOrValue.Imagen_Portada_Url || '').trim() ||
-        String(programOrValue.Imagen_Portada || '').trim()
+      ? String(programOrValue.Imagen_Portada || '').trim()
       : String(programOrValue || '').trim();
 
   if (!raw) return COVER_PLACEHOLDER_SVG;
   if (/^(https?:\/\/|data:image\/)/i.test(raw)) return raw;
   if (/^[a-zA-Z0-9_-]{20,}$/.test(raw)) {
-    return `https://drive.google.com/thumbnail?id=${raw}&sz=w600`;
+    return `https://drive.google.com/thumbnail?id=${raw}&sz=w800`;
   }
   return COVER_PLACEHOLDER_SVG;
 }
@@ -2836,6 +2877,8 @@ const DAY_ORDER_MAP = new Map(
 const ENTITY_STORE_MAP = {
   controlRedes: 'CONTROL_REDES',
   tiposPrograma: 'CONFIG_TIPOS_PROGRAMA',
+  configCategoriasPrograma: 'CONFIG_CATEGORIAS_PROGRAMA',
+  categoriasPrograma: 'CONFIG_CATEGORIAS_PROGRAMA',
 };
 
 const initialState = {
@@ -2879,8 +2922,15 @@ function normalizeDatasetState(raw) {
     : Array.isArray(raw?.CONTROL_REDES)
       ? raw.CONTROL_REDES
       : [];
+  const categorias = Array.isArray(raw?.configCategoriasPrograma)
+    ? raw.configCategoriasPrograma
+    : Array.isArray(raw?.CONFIG_CATEGORIAS_PROGRAMA)
+      ? raw.CONFIG_CATEGORIAS_PROGRAMA
+      : [];
   merged.CONTROL_REDES = redes;
   merged.controlRedes = redes;
+  merged.CONFIG_CATEGORIAS_PROGRAMA = categorias;
+  merged.configCategoriasPrograma = categorias;
   return merged;
 }
 
@@ -2919,11 +2969,18 @@ function reduce(state, action) {
 function reduceUpsert(state, entity, record, idField) {
   const targetEntity = resolveStoreEntity(entity);
   const resolvedIdField =
-    idField || (targetEntity === 'CONTROL_REDES' ? 'ID_Control' : undefined);
+    idField ||
+    (targetEntity === 'CONTROL_REDES'
+      ? 'ID_Control'
+      : targetEntity === 'CONFIG_CATEGORIAS_PROGRAMA'
+        ? 'ID_Categoria'
+        : undefined);
   const currentList =
     targetEntity === 'CONTROL_REDES'
       ? state.data.controlRedes || state.data.CONTROL_REDES || []
-      : state.data[targetEntity] || [];
+      : targetEntity === 'CONFIG_CATEGORIAS_PROGRAMA'
+        ? state.data.configCategoriasPrograma || state.data.CONFIG_CATEGORIAS_PROGRAMA || []
+        : state.data[targetEntity] || [];
   const list = [...currentList];
   const idx = resolvedIdField
     ? list.findIndex((item) => item[resolvedIdField] === record[resolvedIdField])
@@ -2935,17 +2992,27 @@ function reduceUpsert(state, entity, record, idField) {
   if (targetEntity === 'CONTROL_REDES') {
     nextData.controlRedes = list;
   }
+  if (targetEntity === 'CONFIG_CATEGORIAS_PROGRAMA') {
+    nextData.configCategoriasPrograma = list;
+  }
   return { ...state, data: nextData };
 }
 
 function reduceDelete(state, entity, id, idField) {
   const targetEntity = resolveStoreEntity(entity);
   const resolvedIdField =
-    idField || (targetEntity === 'CONTROL_REDES' ? 'ID_Control' : undefined);
+    idField ||
+    (targetEntity === 'CONTROL_REDES'
+      ? 'ID_Control'
+      : targetEntity === 'CONFIG_CATEGORIAS_PROGRAMA'
+        ? 'ID_Categoria'
+        : undefined);
   const currentList =
     targetEntity === 'CONTROL_REDES'
       ? state.data.controlRedes || state.data.CONTROL_REDES || []
-      : state.data[targetEntity] || [];
+      : targetEntity === 'CONFIG_CATEGORIAS_PROGRAMA'
+        ? state.data.configCategoriasPrograma || state.data.CONFIG_CATEGORIAS_PROGRAMA || []
+        : state.data[targetEntity] || [];
   const filtered = currentList.filter((item) => item[resolvedIdField] !== id);
 
   const nextData = {
@@ -2954,6 +3021,9 @@ function reduceDelete(state, entity, id, idField) {
   };
   if (targetEntity === 'CONTROL_REDES') {
     nextData.controlRedes = filtered;
+  }
+  if (targetEntity === 'CONFIG_CATEGORIAS_PROGRAMA') {
+    nextData.configCategoriasPrograma = filtered;
   }
   if (targetEntity === 'PROGRAMAS') {
     nextData.HORARIOS = (state.data.HORARIOS || []).filter((h) => h.ID_Programa !== id);
@@ -4996,15 +5066,34 @@ function renderTipoChip(prog, tiposPrograma) {
   return `<span class="badge programa-type-chip" style="--type-color:${escapeHtml(meta.color)};"><span class="badge-dot" style="background:${escapeHtml(meta.color)};"></span>${escapeHtml(meta.tipo)}</span>`;
 }
 
+function getValidCategoriaName(prog, categoriasPrograma = []) {
+  const raw = normalizeTextKey(prog?.Categoria);
+  if (!raw) return '';
+  const match = (categoriasPrograma || []).find(
+    (c) => normalizeTextKey(c?.Nombre_Categoria) === raw
+  );
+  return match ? String(match.Nombre_Categoria || '').trim() : '';
+}
+
+function renderCategoriaChip(prog, categoriasPrograma) {
+  const nombre = getValidCategoriaName(prog, categoriasPrograma);
+  if (!nombre) return '';
+  return `<span class="badge badge--info" style="font-weight:500;">${escapeHtml(nombre)}</span>`;
+}
+
 function buildCoverImgAttrs(prog) {
   const coverSrc = resolveCoverUrl(prog);
   const fileId = String(prog?.Imagen_Portada_FileId || '').trim();
   const rawImg = String(prog?.Imagen_Portada || '').trim();
   const coverPath = rawImg && !/^(https?:\/\/|data:image\/)/i.test(rawImg) ? rawImg : '';
-  return `src="${escapeHtml(coverSrc)}" data-cover-file-id="${escapeHtml(fileId)}" data-cover-path="${escapeHtml(coverPath)}"`;
+  const needsFallback =
+    coverSrc === FALLBACK_COVER_URI && Boolean(fileId || coverPath)
+      ? ' data-cover-needs-fallback="1"'
+      : '';
+  return `src="${escapeHtml(coverSrc)}" data-cover-file-id="${escapeHtml(fileId)}" data-cover-path="${escapeHtml(coverPath)}"${needsFallback}`;
 }
 
-function renderProgramaCard(prog, tiposPrograma = []) {
+function renderProgramaCard(prog, tiposPrograma = [], categoriasPrograma = []) {
   const locutores = Array.isArray(prog.locutores) ? prog.locutores : [];
   const horarios = Array.isArray(prog.horarios) ? prog.horarios : [];
   const locutoresText = locutores.length
@@ -5022,6 +5111,7 @@ function renderProgramaCard(prog, tiposPrograma = []) {
       <div class="programa-card-body">
         <div class="programa-chips">
           ${renderTipoChip(prog, tiposPrograma)}
+          ${renderCategoriaChip(prog, categoriasPrograma)}
         </div>
         <h3 class="programa-card-title">${escapeHtml(prog.Nombre_Programa)}</h3>
         <p class="programa-card-desc">${escapeHtml(prog.Descripcion || 'Sin descripción registrada.')}</p>
@@ -5037,7 +5127,13 @@ function renderProgramaCard(prog, tiposPrograma = []) {
     </article>
   `;
 }
-function renderProgramasGridView(container, programas, uiState, tiposPrograma = []) {
+function renderProgramasGridView(
+  container,
+  programas,
+  uiState,
+  tiposPrograma = [],
+  categoriasPrograma = []
+) {
   const statusOptions = ESTATUS_PROGRAMA.map(
     (st) => `<option value="${escapeHtml(st)}" ${uiState.statusFilter === st ? 'selected' : ''}>${escapeHtml(st)}</option>`
   ).join('');
@@ -5060,6 +5156,15 @@ function renderProgramasGridView(container, programas, uiState, tiposPrograma = 
     )
     .join('');
 
+  const categoriaOptions = (categoriasPrograma || [])
+    .map((c) => String(c?.Nombre_Categoria || '').trim())
+    .filter(Boolean)
+    .map(
+      (cat) =>
+        `<option value="${escapeHtml(cat)}" ${normalizeTextKey(uiState.categoriaFilter) === normalizeTextKey(cat) ? 'selected' : ''}>${escapeHtml(cat)}</option>`
+    )
+    .join('');
+
   container.innerHTML = `
     <div class="programas-toolbar">
       <div class="programas-filters">
@@ -5072,13 +5177,17 @@ function renderProgramasGridView(container, programas, uiState, tiposPrograma = 
           <option value="">Todos los tipos</option>
           ${tipoOptions}
         </select>
+        <select id="prog-categoria-filter" class="select" aria-label="Filtrar por categoría">
+          <option value="">Todas las categorías</option>
+          ${categoriaOptions}
+        </select>
       </div>
       <button type="button" class="btn btn-primary" id="btn-new-programa">+ Nuevo Programa</button>
     </div>
 
     ${
       programas.length > 0
-        ? `<div class="programas-grid">${programas.map((p) => renderProgramaCard(p, tiposPrograma)).join('')}</div>`
+        ? `<div class="programas-grid">${programas.map((p) => renderProgramaCard(p, tiposPrograma, categoriasPrograma)).join('')}</div>`
         : `<section class="empty-state">
             <h3 class="empty-state-title">Sin programas para mostrar</h3>
             <p class="empty-state-desc">Ajusta los filtros o crea un nuevo programa radial.</p>
@@ -5196,7 +5305,7 @@ function renderProgramaDetailView(container, prog, totalCount, tiposPrograma = [
 
 function attachCoverFallbackListeners(root) {
   if (!root || typeof root.querySelectorAll !== 'function') return;
-  root.querySelectorAll('img[data-cover-file-id], img[data-cover-path]').forEach((img) => {
+  root.querySelectorAll('img[data-cover-file-id], img[data-cover-path], img[data-cover-needs-fallback="1"]').forEach((img) => {
     const handleFallback = async () => {
       if (img.dataset.coverTriedBase64 === '1') {
         img.src = FALLBACK_COVER_URI;
@@ -5212,13 +5321,17 @@ function attachCoverFallbackListeners(root) {
       try {
         const res = await getCoverBase64({ fileId, path });
         img.src = res?.dataUrl || FALLBACK_COVER_URI;
-      } catch {
+      } catch (err) {
+        console.warn('[CoverFallback]', err);
         img.src = FALLBACK_COVER_URI;
       }
     };
 
     img.addEventListener('error', handleFallback);
-    if (img.complete && img.naturalWidth === 0 && img.getAttribute('src') !== FALLBACK_COVER_URI) {
+    if (
+      img.dataset.coverNeedsFallback === '1' ||
+      (img.complete && img.naturalWidth === 0)
+    ) {
       handleFallback();
     }
   });
@@ -5228,6 +5341,7 @@ const programasUiState = {
   search: '',
   statusFilter: '',
   tipoFilter: '',
+  categoriaFilter: '',
   selectedId: null,
 };
 
@@ -5235,18 +5349,26 @@ function getTiposProgramaList(state = getState()) {
   return state?.data?.CONFIG_TIPOS_PROGRAMA || state?.data?.tiposPrograma || [];
 }
 
+function getCategoriasProgramaList(state = getState()) {
+  return state?.data?.configCategoriasPrograma || state?.data?.CONFIG_CATEGORIAS_PROGRAMA || [];
+}
+
 function filterProgramas(list, tiposPrograma) {
   const term = programasUiState.search.trim().toLowerCase();
   const tipoFilterNorm = normalizeTextKey(programasUiState.tipoFilter);
+  const categoriaFilterNorm = normalizeTextKey(programasUiState.categoriaFilter);
   return list.filter((p) => {
     if (programasUiState.statusFilter && p.Estatus !== programasUiState.statusFilter) return false;
     if (tipoFilterNorm) {
       const meta = getProgramVisualMeta(p, tiposPrograma);
       if (normalizeTextKey(meta.tipo) !== tipoFilterNorm) return false;
     }
+    if (categoriaFilterNorm && normalizeTextKey(p.Categoria) !== categoriaFilterNorm) {
+      return false;
+    }
     if (!term) return true;
     const locNames = (p.locutores || []).map((l) => l.Nombre_Completo).join(' ');
-    return [p.Nombre_Programa, p.Descripcion, p.ID_Programa, p.Tipo_Programa, locNames]
+    return [p.Nombre_Programa, p.Descripcion, p.ID_Programa, p.Tipo_Programa, p.Categoria, locNames]
       .join(' ')
       .toLowerCase()
       .includes(term);
@@ -5313,6 +5435,25 @@ function openProgramaFormModal(prog = null, onCompleted) {
     tipoOptionsList.push({ Nombre_Tipo: initialTipo, Color: getProgramTypeColor(initialTipo, allTipos) });
   }
 
+  const allCategorias = getCategoriasProgramaList(state);
+  const activeCategorias = allCategorias.filter((c) => {
+    const norm = String(c.Activa ?? 'TRUE').trim().toLowerCase();
+    return norm !== 'false' && norm !== 'no' && norm !== '0';
+  });
+  const matchedCat = allCategorias.find(
+    (c) => normalizeTextKey(c.Nombre_Categoria) === normalizeTextKey(prog?.Categoria)
+  );
+  const selectedCategoria = matchedCat ? String(matchedCat.Nombre_Categoria || '').trim() : '';
+  const categoriaOptionsList = [...activeCategorias];
+  if (
+    selectedCategoria &&
+    !categoriaOptionsList.some(
+      (c) => normalizeTextKey(c.Nombre_Categoria) === normalizeTextKey(selectedCategoria)
+    )
+  ) {
+    categoriaOptionsList.push(matchedCat);
+  }
+
   let selectedStatus = prog?.Estatus || 'En proceso';
   const selectedLocutores = new Set(parseEnumList(prog?.Locutores));
   const horariosDraft = (prog?.horarios || []).map((h) => ({ ...h }));
@@ -5342,6 +5483,18 @@ function openProgramaFormModal(prog = null, onCompleted) {
                 .join('')}
             </select>
           </div>
+        </div>
+        <div class="form-field">
+          <label class="form-label" for="prog-categoria">Categoría</label>
+          <select id="prog-categoria" class="select">
+            <option value="" ${!selectedCategoria ? 'selected' : ''}>Sin categoría</option>
+            ${categoriaOptionsList
+              .map(
+                (c) =>
+                  `<option value="${escapeHtml(c.Nombre_Categoria)}" ${normalizeTextKey(selectedCategoria) === normalizeTextKey(c.Nombre_Categoria) ? 'selected' : ''}>${escapeHtml(c.Nombre_Categoria)}</option>`
+              )
+              .join('')}
+          </select>
         </div>
       </div>
 
@@ -5406,7 +5559,7 @@ function openProgramaFormModal(prog = null, onCompleted) {
       <div class="form-field">
         <label class="form-label" for="prog-cover-file">Portada (imagen o URL)</label>
         <div style="display:flex; gap:var(--space-3); align-items:center; flex-wrap:wrap;">
-          <img id="prog-cover-preview" src="${escapeHtml(initialCoverPreview)}" data-cover-file-id="${escapeHtml(prog?.Imagen_Portada_FileId || '')}" data-cover-path="${escapeHtml(prog?.Imagen_Portada && !/^(https?:\/\/|data:image\/)/i.test(prog.Imagen_Portada) ? prog.Imagen_Portada : '')}" alt="Vista previa" style="width:5.5rem; height:4.1rem; object-fit:cover; border-radius:var(--radius-sm); border:1px solid var(--color-border-default); background:#0f172a;" />
+          <img id="prog-cover-preview" src="${escapeHtml(initialCoverPreview)}" data-cover-file-id="${escapeHtml(prog?.Imagen_Portada_FileId || '')}" data-cover-path="${escapeHtml(prog?.Imagen_Portada && !/^(https?:\/\/|data:image\/)/i.test(prog.Imagen_Portada) ? prog.Imagen_Portada : '')}"${initialCoverPreview === FALLBACK_COVER_URI && (prog?.Imagen_Portada_FileId || (prog?.Imagen_Portada && !/^(https?:\/\/|data:image\/)/i.test(prog.Imagen_Portada))) ? ' data-cover-needs-fallback="1"' : ''} alt="Vista previa" style="width:5.5rem; height:4.1rem; object-fit:cover; border-radius:var(--radius-sm); border:1px solid var(--color-border-default); background:#0f172a;" />
           <input id="prog-cover-file" type="file" accept="image/*" class="input" style="max-width:16rem;" />
           <input id="prog-cover-url" type="text" class="input" placeholder="o pega URL / ruta de portada" value="${escapeHtml(prog?.Imagen_Portada || '')}" style="flex:1;" />
         </div>
@@ -5595,9 +5748,10 @@ function openProgramaFormModal(prog = null, onCompleted) {
           Imagen_Portada: rawCoverUrl,
           Observaciones_Motivo: panel.querySelector('#prog-obs').value.trim(),
           Tipo_Programa: tipoVal,
-          Categoria: isSpecial ? 'Programación Especial' : 'Diario / Rotativo',
+          Categoria: panel.querySelector('#prog-categoria').value,
           Fecha_Inicio: isSpecial ? panel.querySelector('#prog-f-inicio').value : '',
           Fecha_Limite: isSpecial ? panel.querySelector('#prog-f-limite').value : '',
+          Fechas_Especificas: prog?.Fechas_Especificas || '',
           Pub_Historia: prog?.Pub_Historia || '',
           Pub_Feed: prog?.Pub_Feed || '',
           Pub_Video_Promo: prog?.Pub_Video_Promo || '',
@@ -5705,6 +5859,7 @@ function mountProgramasScreen(container, state, options = {}) {
   const paint = () => {
     const currentState = getState();
     const tiposPrograma = getTiposProgramaList(currentState);
+    const categoriasPrograma = getCategoriasProgramaList(currentState);
     const all = selectProgramasEnriquecidos(currentState);
     const filtered = filterProgramas(all, tiposPrograma);
     const activeProg = programasUiState.selectedId
@@ -5735,7 +5890,7 @@ function mountProgramasScreen(container, state, options = {}) {
         });
       });
     } else {
-      renderProgramasGridView(container, filtered, programasUiState, tiposPrograma);
+      renderProgramasGridView(container, filtered, programasUiState, tiposPrograma, categoriasPrograma);
       attachCoverFallbackListeners(container);
 
       const searchEl = container.querySelector('#prog-search');
@@ -5755,6 +5910,10 @@ function mountProgramasScreen(container, state, options = {}) {
       });
       container.querySelector('#prog-tipo-filter')?.addEventListener('change', (e) => {
         programasUiState.tipoFilter = e.target.value;
+        paint();
+      });
+      container.querySelector('#prog-categoria-filter')?.addEventListener('change', (e) => {
+        programasUiState.categoriaFilter = e.target.value;
         paint();
       });
       container.querySelector('#btn-new-programa')?.addEventListener('click', () => {
@@ -6159,6 +6318,52 @@ function renderTiposCard(tipos) {
   `;
 }
 
+function isCategoriaActiva(val) {
+  const norm = String(val ?? 'TRUE').trim().toLowerCase();
+  return norm !== 'false' && norm !== 'no' && norm !== '0';
+}
+
+function renderCategoriasCard(categorias) {
+  const rows = categorias.length
+    ? categorias
+        .map((c) => {
+          const activa = isCategoriaActiva(c.Activa);
+          return `
+            <tr>
+              <td><code>${escapeHtml(c.ID_Categoria)}</code></td>
+              <td><strong>${escapeHtml(c.Nombre_Categoria)}</strong></td>
+              <td>
+                <span class="badge ${activa ? 'badge--aire' : 'badge--fuera'}">${activa ? 'Activa' : 'Inactiva'}</span>
+              </td>
+              <td class="config-row-actions">
+                <button type="button" class="btn btn-secondary btn-sm" data-edit-categoria="${escapeHtml(c.ID_Categoria)}">Editar</button>
+                <button type="button" class="btn btn-danger btn-sm" data-del-categoria="${escapeHtml(c.ID_Categoria)}">Eliminar</button>
+              </td>
+            </tr>
+          `;
+        })
+        .join('')
+    : '<tr><td colspan="4" class="form-hint">No hay categorías de programa configuradas.</td></tr>';
+
+  return `
+    <section class="card">
+      <div class="card-header">
+        <div>
+          <h2 class="card-title">Categorías de Programas</h2>
+          <p class="form-hint">Catálogo dinámico para <code>CONFIG_CATEGORIAS_PROGRAMA</code></p>
+        </div>
+        <button type="button" class="btn btn-primary btn-sm" id="btn-new-categoria">+ Nueva Categoría</button>
+      </div>
+      <div class="table-wrap">
+        <table class="table">
+          <thead><tr><th>ID</th><th>Nombre</th><th>Estado</th><th></th></tr></thead>
+          <tbody>${rows}</tbody>
+        </table>
+      </div>
+    </section>
+  `;
+}
+
 function renderCatalogoCard(catalogo) {
   const rows = catalogo.length
     ? catalogo
@@ -6196,10 +6401,11 @@ function renderCatalogoCard(catalogo) {
     </section>
   `;
 }
-function renderConfiguracionView(container, tipos, catalogo) {
+function renderConfiguracionView(container, tipos, categorias, catalogo) {
   container.innerHTML = `
     <div class="config-grid">
       ${renderTiposCard(tipos)}
+      ${renderCategoriasCard(categorias)}
       ${renderCatalogoCard(catalogo)}
     </div>
   `;
@@ -6298,6 +6504,73 @@ function openTipoModal(existing = null, onDone) {
   });
 }
 
+function openCategoriaModal(existing = null, onDone) {
+  const isEdit = Boolean(existing?.ID_Categoria);
+  const rawActiva = String(existing?.Activa ?? 'TRUE').trim().toLowerCase();
+  const currentActiva = rawActiva !== 'false' && rawActiva !== 'no' && rawActiva !== '0';
+
+  openModal({
+    title: isEdit ? `Editar Categoría (${existing.ID_Categoria})` : 'Nueva Categoría de Programa',
+    bodyHtml: `
+      <form id="categoria-form" class="form-grid" novalidate>
+        <div class="form-field">
+          <label class="form-label" for="categoria-nombre">Nombre de la Categoría *</label>
+          <input id="categoria-nombre" class="input" type="text" required placeholder="Ej. Ambiental, Deportivo, Cultural" value="${escapeHtml(existing?.Nombre_Categoria || '')}" />
+        </div>
+        <div class="form-field">
+          <label class="form-label" for="categoria-activa">Estado</label>
+          <select id="categoria-activa" class="select">
+            <option value="TRUE" ${currentActiva ? 'selected' : ''}>Activa</option>
+            <option value="FALSE" ${!currentActiva ? 'selected' : ''}>Inactiva</option>
+          </select>
+        </div>
+        <p id="categoria-err" class="form-error" role="alert" hidden></p>
+      </form>
+    `,
+    footerHtml: `
+      <button type="button" class="btn btn-secondary" data-modal-close>Cancelar</button>
+      <button type="submit" form="categoria-form" class="btn btn-primary" id="btn-save-categoria">Guardar</button>
+    `,
+    onMount: (panel, close) => {
+      const form = panel.querySelector('#categoria-form');
+      const errEl = panel.querySelector('#categoria-err');
+      panel.querySelector('[data-modal-close]')?.addEventListener('click', close);
+
+      form.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        const nombre = panel.querySelector('#categoria-nombre').value.trim();
+        if (!nombre) {
+          errEl.textContent = 'El nombre de la categoría es obligatorio.';
+          errEl.hidden = false;
+          return;
+        }
+        const list = getState().data.CONFIG_CATEGORIAS_PROGRAMA || getState().data.configCategoriasPrograma || [];
+        const record = {
+          ID_Categoria: existing?.ID_Categoria || generateNextId('CAT', list, 'ID_Categoria'),
+          Nombre_Categoria: nombre,
+          Activa: panel.querySelector('#categoria-activa').value,
+        };
+        try {
+          const saved = await saveRecord('CONFIG_CATEGORIAS_PROGRAMA', record);
+          const finalRec = saved?.ID_Categoria ? { ...record, ...saved } : record;
+          dispatch({
+            type: 'UPSERT_RECORD',
+            entity: 'CONFIG_CATEGORIAS_PROGRAMA',
+            record: finalRec,
+            idField: 'ID_Categoria',
+          });
+          showToast({ message: 'Categoría de programa guardada.', type: 'success' });
+          close();
+          onDone();
+        } catch (err) {
+          errEl.textContent = err.message || 'No se pudo guardar.';
+          errEl.hidden = false;
+        }
+      });
+    },
+  });
+}
+
 function openCatalogoModal(existing = null, onDone) {
   const isEdit = Boolean(existing);
   openModal({
@@ -6371,12 +6644,13 @@ function mountConfiguracionScreen(container) {
   const paint = () => {
     const state = getState();
     const tipos = state.data.CONFIG_TIPOS_PROGRAMA || [];
+    const categorias = state.data.configCategoriasPrograma || state.data.CONFIG_CATEGORIAS_PROGRAMA || [];
     const catalogo = (state.data.CATALOGO_ACADEMICO || []).map((c) => ({
       ...c,
       _rowKey: c._rowKey || `${c.Decanato}||${c.Carrera}`,
     }));
 
-    renderConfiguracionView(container, tipos, catalogo);
+    renderConfiguracionView(container, tipos, categorias, catalogo);
 
     container.querySelector('#btn-new-tipo')?.addEventListener('click', () => openTipoModal(null, paint));
     container.querySelectorAll('[data-edit-tipo]').forEach((btn) => {
@@ -6393,6 +6667,28 @@ function mountConfiguracionScreen(container) {
           await deleteRecord('CONFIG_TIPOS_PROGRAMA', id);
           dispatch({ type: 'DELETE_RECORD', entity: 'CONFIG_TIPOS_PROGRAMA', id, idField: 'ID_Tipo' });
           showToast({ message: 'Tipo eliminado.', type: 'success' });
+          paint();
+        } catch (err) {
+          showToast({ message: err.message, type: 'error' });
+        }
+      });
+    });
+
+    container.querySelector('#btn-new-categoria')?.addEventListener('click', () => openCategoriaModal(null, paint));
+    container.querySelectorAll('[data-edit-categoria]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const target = categorias.find((c) => c.ID_Categoria === btn.dataset.editCategoria);
+        if (target) openCategoriaModal(target, paint);
+      });
+    });
+    container.querySelectorAll('[data-del-categoria]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const id = btn.dataset.delCategoria;
+        if (!window.confirm(`¿Eliminar categoría de programa ${id}?`)) return;
+        try {
+          await deleteRecord('CONFIG_CATEGORIAS_PROGRAMA', id);
+          dispatch({ type: 'DELETE_RECORD', entity: 'CONFIG_CATEGORIAS_PROGRAMA', id, idField: 'ID_Categoria' });
+          showToast({ message: 'Categoría eliminada.', type: 'success' });
           paint();
         } catch (err) {
           showToast({ message: err.message, type: 'error' });

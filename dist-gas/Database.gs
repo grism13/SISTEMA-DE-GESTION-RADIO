@@ -8,6 +8,7 @@ var ENTITY_META_ = {
   TALENTOS: { idField: 'ID_Talento', prefix: 'TAL' },
   HORARIOS: { idField: 'ID_Horario', prefix: 'HOR' },
   CONFIG_TIPOS_PROGRAMA: { idField: 'ID_Tipo', prefix: 'TIPO' },
+  CONFIG_CATEGORIAS_PROGRAMA: { idField: 'ID_Categoria', prefix: 'CAT' },
   CATALOGO_ACADEMICO: { idField: null, prefix: null },
   CONTROL_REDES: { idField: 'ID_Control', prefix: 'RED' },
 };
@@ -17,6 +18,8 @@ var ENTITY_ALIAS_ = {
   talentos: 'TALENTOS',
   horarios: 'HORARIOS',
   tiposPrograma: 'CONFIG_TIPOS_PROGRAMA',
+  configCategoriasPrograma: 'CONFIG_CATEGORIAS_PROGRAMA',
+  categoriasPrograma: 'CONFIG_CATEGORIAS_PROGRAMA',
   catalogoAcademico: 'CATALOGO_ACADEMICO',
   controlRedes: 'CONTROL_REDES',
 };
@@ -25,6 +28,7 @@ var TEXT_FORMAT_FIELDS_ = {
   Hora_Emision: true,
   Fecha_Inicio: true,
   Fecha_Limite: true,
+  Fechas_Especificas: true,
   Telefono: true,
 };
 
@@ -103,6 +107,7 @@ function dbGetInitialData() {
   });
 
   var controlRedes = readSheetObjects_(ss, 'CONTROL_REDES');
+  var categoriasPrograma = readSheetObjects_(ss, 'CONFIG_CATEGORIAS_PROGRAMA');
 
   return {
     PROGRAMAS: programas,
@@ -110,6 +115,8 @@ function dbGetInitialData() {
     HORARIOS: horarios,
     CATALOGO_ACADEMICO: readSheetObjects_(ss, 'CATALOGO_ACADEMICO'),
     CONFIG_TIPOS_PROGRAMA: readSheetObjects_(ss, 'CONFIG_TIPOS_PROGRAMA'),
+    CONFIG_CATEGORIAS_PROGRAMA: categoriasPrograma,
+    configCategoriasPrograma: categoriasPrograma,
     CONTROL_REDES: controlRedes,
     controlRedes: controlRedes,
   };

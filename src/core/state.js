@@ -15,6 +15,8 @@ const DAY_ORDER_MAP = new Map(
 const ENTITY_STORE_MAP = {
   controlRedes: 'CONTROL_REDES',
   tiposPrograma: 'CONFIG_TIPOS_PROGRAMA',
+  configCategoriasPrograma: 'CONFIG_CATEGORIAS_PROGRAMA',
+  categoriasPrograma: 'CONFIG_CATEGORIAS_PROGRAMA',
 };
 
 const initialState = {
@@ -61,8 +63,15 @@ function normalizeDatasetState(raw) {
     : Array.isArray(raw?.CONTROL_REDES)
       ? raw.CONTROL_REDES
       : [];
+  const categorias = Array.isArray(raw?.configCategoriasPrograma)
+    ? raw.configCategoriasPrograma
+    : Array.isArray(raw?.CONFIG_CATEGORIAS_PROGRAMA)
+      ? raw.CONFIG_CATEGORIAS_PROGRAMA
+      : [];
   merged.CONTROL_REDES = redes;
   merged.controlRedes = redes;
+  merged.CONFIG_CATEGORIAS_PROGRAMA = categorias;
+  merged.configCategoriasPrograma = categorias;
   return merged;
 }
 
@@ -101,11 +110,18 @@ function reduce(state, action) {
 function reduceUpsert(state, entity, record, idField) {
   const targetEntity = resolveStoreEntity(entity);
   const resolvedIdField =
-    idField || (targetEntity === 'CONTROL_REDES' ? 'ID_Control' : undefined);
+    idField ||
+    (targetEntity === 'CONTROL_REDES'
+      ? 'ID_Control'
+      : targetEntity === 'CONFIG_CATEGORIAS_PROGRAMA'
+        ? 'ID_Categoria'
+        : undefined);
   const currentList =
     targetEntity === 'CONTROL_REDES'
       ? state.data.controlRedes || state.data.CONTROL_REDES || []
-      : state.data[targetEntity] || [];
+      : targetEntity === 'CONFIG_CATEGORIAS_PROGRAMA'
+        ? state.data.configCategoriasPrograma || state.data.CONFIG_CATEGORIAS_PROGRAMA || []
+        : state.data[targetEntity] || [];
   const list = [...currentList];
   const idx = resolvedIdField
     ? list.findIndex((item) => item[resolvedIdField] === record[resolvedIdField])
@@ -117,17 +133,27 @@ function reduceUpsert(state, entity, record, idField) {
   if (targetEntity === 'CONTROL_REDES') {
     nextData.controlRedes = list;
   }
+  if (targetEntity === 'CONFIG_CATEGORIAS_PROGRAMA') {
+    nextData.configCategoriasPrograma = list;
+  }
   return { ...state, data: nextData };
 }
 
 function reduceDelete(state, entity, id, idField) {
   const targetEntity = resolveStoreEntity(entity);
   const resolvedIdField =
-    idField || (targetEntity === 'CONTROL_REDES' ? 'ID_Control' : undefined);
+    idField ||
+    (targetEntity === 'CONTROL_REDES'
+      ? 'ID_Control'
+      : targetEntity === 'CONFIG_CATEGORIAS_PROGRAMA'
+        ? 'ID_Categoria'
+        : undefined);
   const currentList =
     targetEntity === 'CONTROL_REDES'
       ? state.data.controlRedes || state.data.CONTROL_REDES || []
-      : state.data[targetEntity] || [];
+      : targetEntity === 'CONFIG_CATEGORIAS_PROGRAMA'
+        ? state.data.configCategoriasPrograma || state.data.CONFIG_CATEGORIAS_PROGRAMA || []
+        : state.data[targetEntity] || [];
   const filtered = currentList.filter((item) => item[resolvedIdField] !== id);
 
   const nextData = {
@@ -136,6 +162,9 @@ function reduceDelete(state, entity, id, idField) {
   };
   if (targetEntity === 'CONTROL_REDES') {
     nextData.controlRedes = filtered;
+  }
+  if (targetEntity === 'CONFIG_CATEGORIAS_PROGRAMA') {
+    nextData.configCategoriasPrograma = filtered;
   }
   if (targetEntity === 'PROGRAMAS') {
     nextData.HORARIOS = (state.data.HORARIOS || []).filter((h) => h.ID_Programa !== id);

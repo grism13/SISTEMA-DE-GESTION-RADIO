@@ -22,15 +22,34 @@ function renderTipoChip(prog, tiposPrograma) {
   return `<span class="badge programa-type-chip" style="--type-color:${escapeHtml(meta.color)};"><span class="badge-dot" style="background:${escapeHtml(meta.color)};"></span>${escapeHtml(meta.tipo)}</span>`;
 }
 
+function getValidCategoriaName(prog, categoriasPrograma = []) {
+  const raw = normalizeTextKey(prog?.Categoria);
+  if (!raw) return '';
+  const match = (categoriasPrograma || []).find(
+    (c) => normalizeTextKey(c?.Nombre_Categoria) === raw
+  );
+  return match ? String(match.Nombre_Categoria || '').trim() : '';
+}
+
+function renderCategoriaChip(prog, categoriasPrograma) {
+  const nombre = getValidCategoriaName(prog, categoriasPrograma);
+  if (!nombre) return '';
+  return `<span class="badge badge--info" style="font-weight:500;">${escapeHtml(nombre)}</span>`;
+}
+
 function buildCoverImgAttrs(prog) {
   const coverSrc = resolveCoverUrl(prog);
   const fileId = String(prog?.Imagen_Portada_FileId || '').trim();
   const rawImg = String(prog?.Imagen_Portada || '').trim();
   const coverPath = rawImg && !/^(https?:\/\/|data:image\/)/i.test(rawImg) ? rawImg : '';
-  return `src="${escapeHtml(coverSrc)}" data-cover-file-id="${escapeHtml(fileId)}" data-cover-path="${escapeHtml(coverPath)}"`;
+  const needsFallback =
+    coverSrc === FALLBACK_COVER_URI && Boolean(fileId || coverPath)
+      ? ' data-cover-needs-fallback="1"'
+      : '';
+  return `src="${escapeHtml(coverSrc)}" data-cover-file-id="${escapeHtml(fileId)}" data-cover-path="${escapeHtml(coverPath)}"${needsFallback}`;
 }
 
-function renderProgramaCard(prog, tiposPrograma = []) {
+function renderProgramaCard(prog, tiposPrograma = [], categoriasPrograma = []) {
   const locutores = Array.isArray(prog.locutores) ? prog.locutores : [];
   const horarios = Array.isArray(prog.horarios) ? prog.horarios : [];
   const locutoresText = locutores.length
@@ -48,6 +67,7 @@ function renderProgramaCard(prog, tiposPrograma = []) {
       <div class="programa-card-body">
         <div class="programa-chips">
           ${renderTipoChip(prog, tiposPrograma)}
+          ${renderCategoriaChip(prog, categoriasPrograma)}
         </div>
         <h3 class="programa-card-title">${escapeHtml(prog.Nombre_Programa)}</h3>
         <p class="programa-card-desc">${escapeHtml(prog.Descripcion || 'Sin descripción registrada.')}</p>
@@ -64,7 +84,13 @@ function renderProgramaCard(prog, tiposPrograma = []) {
   `;
 }
 
-export function renderProgramasGridView(container, programas, uiState, tiposPrograma = []) {
+export function renderProgramasGridView(
+  container,
+  programas,
+  uiState,
+  tiposPrograma = [],
+  categoriasPrograma = []
+) {
   const statusOptions = ESTATUS_PROGRAMA.map(
     (st) => `<option value="${escapeHtml(st)}" ${uiState.statusFilter === st ? 'selected' : ''}>${escapeHtml(st)}</option>`
   ).join('');
@@ -87,6 +113,15 @@ export function renderProgramasGridView(container, programas, uiState, tiposProg
     )
     .join('');
 
+  const categoriaOptions = (categoriasPrograma || [])
+    .map((c) => String(c?.Nombre_Categoria || '').trim())
+    .filter(Boolean)
+    .map(
+      (cat) =>
+        `<option value="${escapeHtml(cat)}" ${normalizeTextKey(uiState.categoriaFilter) === normalizeTextKey(cat) ? 'selected' : ''}>${escapeHtml(cat)}</option>`
+    )
+    .join('');
+
   container.innerHTML = `
     <div class="programas-toolbar">
       <div class="programas-filters">
@@ -99,13 +134,17 @@ export function renderProgramasGridView(container, programas, uiState, tiposProg
           <option value="">Todos los tipos</option>
           ${tipoOptions}
         </select>
+        <select id="prog-categoria-filter" class="select" aria-label="Filtrar por categoría">
+          <option value="">Todas las categorías</option>
+          ${categoriaOptions}
+        </select>
       </div>
       <button type="button" class="btn btn-primary" id="btn-new-programa">+ Nuevo Programa</button>
     </div>
 
     ${
       programas.length > 0
-        ? `<div class="programas-grid">${programas.map((p) => renderProgramaCard(p, tiposPrograma)).join('')}</div>`
+        ? `<div class="programas-grid">${programas.map((p) => renderProgramaCard(p, tiposPrograma, categoriasPrograma)).join('')}</div>`
         : `<section class="empty-state">
             <h3 class="empty-state-title">Sin programas para mostrar</h3>
             <p class="empty-state-desc">Ajusta los filtros o crea un nuevo programa radial.</p>

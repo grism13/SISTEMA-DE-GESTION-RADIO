@@ -145,16 +145,29 @@ export function timeToMinutes(timeStr) {
 }
 
 export function resolveCoverUrl(programOrValue) {
+  if (programOrValue && typeof programOrValue === 'object') {
+    const directUrl = String(programOrValue.Imagen_Portada_Url || '').trim();
+    if (directUrl) {
+      if (/^(https?:\/\/|data:image\/)/i.test(directUrl)) return directUrl;
+      if (/^[a-zA-Z0-9_-]{20,}$/.test(directUrl)) {
+        return `https://drive.google.com/thumbnail?id=${directUrl}&sz=w800`;
+      }
+    }
+    const fileId = String(programOrValue.Imagen_Portada_FileId || '').trim();
+    if (/^[a-zA-Z0-9_-]{20,}$/.test(fileId)) {
+      return `https://drive.google.com/thumbnail?id=${fileId}&sz=w800`;
+    }
+  }
+
   const raw =
     programOrValue && typeof programOrValue === 'object'
-      ? String(programOrValue.Imagen_Portada_Url || '').trim() ||
-        String(programOrValue.Imagen_Portada || '').trim()
+      ? String(programOrValue.Imagen_Portada || '').trim()
       : String(programOrValue || '').trim();
 
   if (!raw) return COVER_PLACEHOLDER_SVG;
   if (/^(https?:\/\/|data:image\/)/i.test(raw)) return raw;
   if (/^[a-zA-Z0-9_-]{20,}$/.test(raw)) {
-    return `https://drive.google.com/thumbnail?id=${raw}&sz=w600`;
+    return `https://drive.google.com/thumbnail?id=${raw}&sz=w800`;
   }
   return COVER_PLACEHOLDER_SVG;
 }

@@ -90,6 +90,73 @@ function openTipoModal(existing = null, onDone) {
   });
 }
 
+function openCategoriaModal(existing = null, onDone) {
+  const isEdit = Boolean(existing?.ID_Categoria);
+  const rawActiva = String(existing?.Activa ?? 'TRUE').trim().toLowerCase();
+  const currentActiva = rawActiva !== 'false' && rawActiva !== 'no' && rawActiva !== '0';
+
+  openModal({
+    title: isEdit ? `Editar Categoría (${existing.ID_Categoria})` : 'Nueva Categoría de Programa',
+    bodyHtml: `
+      <form id="categoria-form" class="form-grid" novalidate>
+        <div class="form-field">
+          <label class="form-label" for="categoria-nombre">Nombre de la Categoría *</label>
+          <input id="categoria-nombre" class="input" type="text" required placeholder="Ej. Ambiental, Deportivo, Cultural" value="${escapeHtml(existing?.Nombre_Categoria || '')}" />
+        </div>
+        <div class="form-field">
+          <label class="form-label" for="categoria-activa">Estado</label>
+          <select id="categoria-activa" class="select">
+            <option value="TRUE" ${currentActiva ? 'selected' : ''}>Activa</option>
+            <option value="FALSE" ${!currentActiva ? 'selected' : ''}>Inactiva</option>
+          </select>
+        </div>
+        <p id="categoria-err" class="form-error" role="alert" hidden></p>
+      </form>
+    `,
+    footerHtml: `
+      <button type="button" class="btn btn-secondary" data-modal-close>Cancelar</button>
+      <button type="submit" form="categoria-form" class="btn btn-primary" id="btn-save-categoria">Guardar</button>
+    `,
+    onMount: (panel, close) => {
+      const form = panel.querySelector('#categoria-form');
+      const errEl = panel.querySelector('#categoria-err');
+      panel.querySelector('[data-modal-close]')?.addEventListener('click', close);
+
+      form.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        const nombre = panel.querySelector('#categoria-nombre').value.trim();
+        if (!nombre) {
+          errEl.textContent = 'El nombre de la categoría es obligatorio.';
+          errEl.hidden = false;
+          return;
+        }
+        const list = getState().data.CONFIG_CATEGORIAS_PROGRAMA || getState().data.configCategoriasPrograma || [];
+        const record = {
+          ID_Categoria: existing?.ID_Categoria || generateNextId('CAT', list, 'ID_Categoria'),
+          Nombre_Categoria: nombre,
+          Activa: panel.querySelector('#categoria-activa').value,
+        };
+        try {
+          const saved = await saveRecord('CONFIG_CATEGORIAS_PROGRAMA', record);
+          const finalRec = saved?.ID_Categoria ? { ...record, ...saved } : record;
+          dispatch({
+            type: 'UPSERT_RECORD',
+            entity: 'CONFIG_CATEGORIAS_PROGRAMA',
+            record: finalRec,
+            idField: 'ID_Categoria',
+          });
+          showToast({ message: 'Categoría de programa guardada.', type: 'success' });
+          close();
+          onDone();
+        } catch (err) {
+          errEl.textContent = err.message || 'No se pudo guardar.';
+          errEl.hidden = false;
+        }
+      });
+    },
+  });
+}
+
 function openCatalogoModal(existing = null, onDone) {
   const isEdit = Boolean(existing);
   openModal({
@@ -164,12 +231,13 @@ export function mountConfiguracionScreen(container) {
   const paint = () => {
     const state = getState();
     const tipos = state.data.CONFIG_TIPOS_PROGRAMA || [];
+    const categorias = state.data.configCategoriasPrograma || state.data.CONFIG_CATEGORIAS_PROGRAMA || [];
     const catalogo = (state.data.CATALOGO_ACADEMICO || []).map((c) => ({
       ...c,
       _rowKey: c._rowKey || `${c.Decanato}||${c.Carrera}`,
     }));
 
-    renderConfiguracionView(container, tipos, catalogo);
+    renderConfiguracionView(container, tipos, categorias, catalogo);
 
     container.querySelector('#btn-new-tipo')?.addEventListener('click', () => openTipoModal(null, paint));
     container.querySelectorAll('[data-edit-tipo]').forEach((btn) => {
@@ -186,6 +254,28 @@ export function mountConfiguracionScreen(container) {
           await deleteRecord('CONFIG_TIPOS_PROGRAMA', id);
           dispatch({ type: 'DELETE_RECORD', entity: 'CONFIG_TIPOS_PROGRAMA', id, idField: 'ID_Tipo' });
           showToast({ message: 'Tipo eliminado.', type: 'success' });
+          paint();
+        } catch (err) {
+          showToast({ message: err.message, type: 'error' });
+        }
+      });
+    });
+
+    container.querySelector('#btn-new-categoria')?.addEventListener('click', () => openCategoriaModal(null, paint));
+    container.querySelectorAll('[data-edit-categoria]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const target = categorias.find((c) => c.ID_Categoria === btn.dataset.editCategoria);
+        if (target) openCategoriaModal(target, paint);
+      });
+    });
+    container.querySelectorAll('[data-del-categoria]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const id = btn.dataset.delCategoria;
+        if (!window.confirm(`¿Eliminar categoría de programa ${id}?`)) return;
+        try {
+          await deleteRecord('CONFIG_CATEGORIAS_PROGRAMA', id);
+          dispatch({ type: 'DELETE_RECORD', entity: 'CONFIG_CATEGORIAS_PROGRAMA', id, idField: 'ID_Categoria' });
+          showToast({ message: 'Categoría eliminada.', type: 'success' });
           paint();
         } catch (err) {
           showToast({ message: err.message, type: 'error' });
