@@ -393,6 +393,9 @@ export async function deleteRecord(entity, id) {
   throw new Error('No hay una fuente de datos conectada.');
 }
 
+const coverBase64Cache = new Map();
+const coverBase64InFlight = new Map();
+
 export async function uploadCover(filePayload) {
   const cfg = getConnectionConfig();
   if (cfg.mode === 'gas-native') return runGasNative('uploadCover', filePayload);
@@ -401,4 +404,46 @@ export async function uploadCover(filePayload) {
     return { url: filePayload.dataUrl, fileId: 'local-preview' };
   }
   throw new Error('No hay una fuente de datos conectada.');
+}
+
+export async function getCoverBase64({ fileId = '', path = '' } = {}) {
+  const cleanId = String(fileId || '').trim();
+  const cleanPath = String(path || '').trim();
+  if (!cleanId && !cleanPath) return { dataUrl: '' };
+
+  const cacheKey = `${cleanId}|${cleanPath}`;
+  if (coverBase64Cache.has(cacheKey)) {
+    return { dataUrl: coverBase64Cache.get(cacheKey) };
+  }
+  if (coverBase64InFlight.has(cacheKey)) {
+    return coverBase64InFlight.get(cacheKey);
+  }
+
+  const cfg = getConnectionConfig();
+  let promise;
+  if (cfg.mode === 'gas-native') {
+    promise = runGasNative('getCoverBase64', { fileId: cleanId, path: cleanPath });
+  } else if (cfg.mode === 'gas-bridge') {
+    promise = fetchGasBridge(
+      cfg.bridgeUrl,
+      'getCoverBase64',
+      { fileId: cleanId, path: cleanPath },
+      cfg.bridgeToken
+    );
+  } else {
+    return { dataUrl: '' };
+  }
+
+  const wrapped = promise
+    .then((res) => {
+      const dataUrl = String(res?.dataUrl || '').trim();
+      if (dataUrl) coverBase64Cache.set(cacheKey, dataUrl);
+      return { dataUrl };
+    })
+    .finally(() => {
+      coverBase64InFlight.delete(cacheKey);
+    });
+
+  coverBase64InFlight.set(cacheKey, wrapped);
+  return wrapped;
 }

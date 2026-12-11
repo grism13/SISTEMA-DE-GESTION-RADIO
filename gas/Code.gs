@@ -59,6 +59,11 @@ function uploadCover(filePayload) {
   return uploadCoverToDrive(filePayload);
 }
 
+function getCoverBase64(payload) {
+  assertNativeAuthorized_();
+  return getCoverBase64FromDrive(payload);
+}
+
 /* --- Helpers internos de enrutamiento puente --- */
 
 function handleBridgeGet_(e, action) {
@@ -83,6 +88,8 @@ function dispatchAction_(action, payload) {
       return dbDeleteRecord(payload.entity, payload.id);
     case 'uploadCover':
       return uploadCoverToDrive(payload);
+    case 'getCoverBase64':
+      return getCoverBase64FromDrive(payload);
     default:
       throw new Error('Acción no soportada en endpoint GAS: ' + action);
   }

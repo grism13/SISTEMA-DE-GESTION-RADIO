@@ -1,4 +1,4 @@
-import { deleteRecord, saveRecord, uploadCover } from '../../core/api.js';
+import { deleteRecord, getCoverBase64, saveRecord, uploadCover } from '../../core/api.js';
 import {
   DIAS_SEMANA,
   ESTADOS_CAMPANA,
@@ -21,6 +21,36 @@ import { validateHorario, validatePrograma, validateTalento } from '../../core/v
 import { openModal } from '../../components/modal/modal.view.js';
 import { showToast } from '../../components/toast/toast.view.js';
 import { FALLBACK_COVER_URI, renderProgramaDetailView, renderProgramasGridView } from './programas.view.js';
+
+function attachCoverFallbackListeners(root) {
+  if (!root || typeof root.querySelectorAll !== 'function') return;
+  root.querySelectorAll('img[data-cover-file-id], img[data-cover-path]').forEach((img) => {
+    const handleFallback = async () => {
+      if (img.dataset.coverTriedBase64 === '1') {
+        img.src = FALLBACK_COVER_URI;
+        return;
+      }
+      img.dataset.coverTriedBase64 = '1';
+      const fileId = img.dataset.coverFileId || '';
+      const path = img.dataset.coverPath || '';
+      if (!fileId && !path) {
+        img.src = FALLBACK_COVER_URI;
+        return;
+      }
+      try {
+        const res = await getCoverBase64({ fileId, path });
+        img.src = res?.dataUrl || FALLBACK_COVER_URI;
+      } catch {
+        img.src = FALLBACK_COVER_URI;
+      }
+    };
+
+    img.addEventListener('error', handleFallback);
+    if (img.complete && img.naturalWidth === 0 && img.getAttribute('src') !== FALLBACK_COVER_URI) {
+      handleFallback();
+    }
+  });
+}
 
 const programasUiState = {
   search: '',
@@ -204,9 +234,9 @@ function openProgramaFormModal(prog = null, onCompleted) {
       <div class="form-field">
         <label class="form-label" for="prog-cover-file">Portada (imagen o URL)</label>
         <div style="display:flex; gap:var(--space-3); align-items:center; flex-wrap:wrap;">
-          <img id="prog-cover-preview" src="${escapeHtml(initialCoverPreview)}" alt="Vista previa" onerror="this.onerror=null;this.src='${FALLBACK_COVER_URI}'" style="width:5.5rem; height:3.1rem; object-fit:cover; border-radius:var(--radius-sm); border:1px solid var(--color-border-default);" />
+          <img id="prog-cover-preview" src="${escapeHtml(initialCoverPreview)}" data-cover-file-id="${escapeHtml(prog?.Imagen_Portada_FileId || '')}" data-cover-path="${escapeHtml(prog?.Imagen_Portada && !/^(https?:\/\/|data:image\/)/i.test(prog.Imagen_Portada) ? prog.Imagen_Portada : '')}" alt="Vista previa" style="width:5.5rem; height:4.1rem; object-fit:cover; border-radius:var(--radius-sm); border:1px solid var(--color-border-default); background:#0f172a;" />
           <input id="prog-cover-file" type="file" accept="image/*" class="input" style="max-width:16rem;" />
-          <input id="prog-cover-url" type="url" class="input" placeholder="o pega URL de portada" value="${escapeHtml(prog?.Imagen_Portada || '')}" style="flex:1;" />
+          <input id="prog-cover-url" type="text" class="input" placeholder="o pega URL / ruta de portada" value="${escapeHtml(prog?.Imagen_Portada || '')}" style="flex:1;" />
         </div>
       </div>
 
@@ -244,6 +274,7 @@ function openProgramaFormModal(prog = null, onCompleted) {
     bodyHtml,
     footerHtml,
     onMount: (panel, close) => {
+      attachCoverFallbackListeners(panel);
       const form = panel.querySelector('#programa-crud-form');
       const errEl = panel.querySelector('#prog-form-error');
       const tipoSel = panel.querySelector('#prog-tipo');
@@ -414,25 +445,36 @@ function openProgramaFormModal(prog = null, onCompleted) {
 
         saveBtn.disabled = true;
         try {
+          if (!draft.ID_Programa) {
+            draft.ID_Programa = generateNextId('PROG', getState().data.PROGRAMAS, 'ID_Programa');
+          }
+
           let resolvedPreviewUrl =
             rawCoverUrl === prog?.Imagen_Portada ? prog?.Imagen_Portada_Url || '' : '';
+          let resolvedFileId =
+            rawCoverUrl === prog?.Imagen_Portada ? prog?.Imagen_Portada_FileId || '' : '';
+
           if (pendingCoverFile) {
-            const uploaded = await uploadCover(pendingCoverFile);
-            if (uploaded?.url) {
+            const uploaded = await uploadCover({
+              ...pendingCoverFile,
+              programId: draft.ID_Programa,
+            });
+            if (uploaded?.path) {
+              draft.Imagen_Portada = uploaded.path;
+            } else if (uploaded?.url) {
               draft.Imagen_Portada = uploaded.url;
-              resolvedPreviewUrl = uploaded.url;
             }
+            if (uploaded?.url) resolvedPreviewUrl = uploaded.url;
+            if (uploaded?.fileId) resolvedFileId = uploaded.fileId;
           } else if (/^(https?:\/\/|data:image\/)/i.test(rawCoverUrl)) {
             resolvedPreviewUrl = rawCoverUrl;
           }
 
-          if (!draft.ID_Programa) {
-            draft.ID_Programa = generateNextId('PROG', getState().data.PROGRAMAS, 'ID_Programa');
-          }
           const savedProg = await saveRecord('PROGRAMAS', draft);
           const finalProg = {
             ...(savedProg?.ID_Programa ? savedProg : draft),
             ...(resolvedPreviewUrl ? { Imagen_Portada_Url: resolvedPreviewUrl } : {}),
+            ...(resolvedFileId ? { Imagen_Portada_FileId: resolvedFileId } : {}),
           };
           dispatch({ type: 'UPSERT_RECORD', entity: 'PROGRAMAS', record: finalProg, idField: 'ID_Programa' });
 
@@ -500,6 +542,7 @@ export function mountProgramasScreen(container, state, options = {}) {
 
     if (activeProg) {
       renderProgramaDetailView(container, activeProg, all.length, tiposPrograma);
+      attachCoverFallbackListeners(container);
       container.querySelector('#btn-back-grid')?.addEventListener('click', () => {
         programasUiState.selectedId = null;
         paint();
@@ -522,6 +565,7 @@ export function mountProgramasScreen(container, state, options = {}) {
       });
     } else {
       renderProgramasGridView(container, filtered, programasUiState, tiposPrograma);
+      attachCoverFallbackListeners(container);
 
       const searchEl = container.querySelector('#prog-search');
       searchEl?.addEventListener('input', (e) => {

@@ -22,8 +22,15 @@ function renderTipoChip(prog, tiposPrograma) {
   return `<span class="badge programa-type-chip" style="--type-color:${escapeHtml(meta.color)};"><span class="badge-dot" style="background:${escapeHtml(meta.color)};"></span>${escapeHtml(meta.tipo)}</span>`;
 }
 
-function renderProgramaCard(prog, tiposPrograma = []) {
+function buildCoverImgAttrs(prog) {
   const coverSrc = resolveCoverUrl(prog);
+  const fileId = String(prog?.Imagen_Portada_FileId || '').trim();
+  const rawImg = String(prog?.Imagen_Portada || '').trim();
+  const coverPath = rawImg && !/^(https?:\/\/|data:image\/)/i.test(rawImg) ? rawImg : '';
+  return `src="${escapeHtml(coverSrc)}" data-cover-file-id="${escapeHtml(fileId)}" data-cover-path="${escapeHtml(coverPath)}"`;
+}
+
+function renderProgramaCard(prog, tiposPrograma = []) {
   const locutores = Array.isArray(prog.locutores) ? prog.locutores : [];
   const horarios = Array.isArray(prog.horarios) ? prog.horarios : [];
   const locutoresText = locutores.length
@@ -33,7 +40,7 @@ function renderProgramaCard(prog, tiposPrograma = []) {
   return `
     <article class="card programa-card hover-lift" data-open-prog="${escapeHtml(prog.ID_Programa)}">
       <div class="programa-cover">
-        <img src="${escapeHtml(coverSrc)}" alt="Portada de ${escapeHtml(prog.Nombre_Programa)}" loading="lazy" onerror="this.onerror=null;this.src='${FALLBACK_COVER_URI}'" />
+        <img ${buildCoverImgAttrs(prog)} alt="Portada de ${escapeHtml(prog.Nombre_Programa)}" loading="lazy" />
         <span class="badge ${getStatusBadgeClass(prog.Estatus)} programa-cover-badge">
           <span class="badge-dot"></span>${escapeHtml(prog.Estatus)}
         </span>
@@ -108,7 +115,6 @@ export function renderProgramasGridView(container, programas, uiState, tiposProg
 }
 
 export function renderProgramaDetailView(container, prog, totalCount, tiposPrograma = []) {
-  const coverSrc = resolveCoverUrl(prog);
   const visualMeta = getProgramVisualMeta(prog, tiposPrograma);
   const locutores = Array.isArray(prog.locutores) ? prog.locutores : [];
   const horarios = [...(Array.isArray(prog.horarios) ? prog.horarios : [])].sort((a, b) => {
@@ -165,7 +171,7 @@ export function renderProgramaDetailView(container, prog, totalCount, tiposProgr
     <section class="card form-grid">
       <div class="programa-detail-hero">
         <div class="programa-detail-cover">
-          <img src="${escapeHtml(coverSrc)}" alt="Portada de ${escapeHtml(prog.Nombre_Programa)}" onerror="this.onerror=null;this.src='${FALLBACK_COVER_URI}'" />
+          <img ${buildCoverImgAttrs(prog)} alt="Portada de ${escapeHtml(prog.Nombre_Programa)}" />
         </div>
         <div class="form-grid" style="gap:var(--space-3);">
           <div class="programa-chips">

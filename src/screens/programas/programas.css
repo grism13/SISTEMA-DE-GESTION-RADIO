@@ -41,8 +41,9 @@
 .programa-cover {
   position: relative;
   width: 100%;
-  aspect-ratio: 16 / 9;
-  background-color: var(--color-bg-muted);
+  height: auto;
+  aspect-ratio: 4 / 3;
+  background: #0f172a;
   overflow: hidden;
 }
 
@@ -50,6 +51,8 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
+  object-position: center;
+  display: block;
 }
 
 .programa-cover-badge {
@@ -100,16 +103,20 @@
 
 .programa-detail-cover {
   width: 100%;
-  aspect-ratio: 16 / 9;
+  aspect-ratio: 4 / 3;
+  max-height: 360px;
   border-radius: var(--radius-lg);
   overflow: hidden;
   border: 1px solid var(--color-border-default);
+  background: #0f172a;
 }
 
 .programa-detail-cover img {
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: contain;
+  object-position: center;
+  display: block;
 }
 
 .programa-chips {

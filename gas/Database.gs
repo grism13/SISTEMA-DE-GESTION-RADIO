@@ -89,8 +89,10 @@ function dbGetInitialData() {
   var coverMap = buildCoverIndexMap_();
 
   var programas = readSheetObjects_(ss, 'PROGRAMAS').map(function (prog) {
+    var resolvedCover = resolveCoverUrl_(prog.Imagen_Portada, coverMap);
     return Object.assign({}, prog, {
-      Imagen_Portada_Url: resolveCoverUrl_(prog.Imagen_Portada, coverMap),
+      Imagen_Portada_Url: resolvedCover.url,
+      Imagen_Portada_FileId: resolvedCover.fileId,
     });
   });
 
