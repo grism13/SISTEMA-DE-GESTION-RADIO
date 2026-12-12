@@ -18,6 +18,7 @@ const BRAND_PNG_FILES = {
   logoFondoAzul: 'logo-fondo-azul.png',
   logoFondoNaranja: 'logo-fondo-naranja.png',
   logoFondoBlanco: 'logo-fondo-blanco.png',
+  placeholderPrograma: 'placeholder-programa.png',
 };
 
 function loadBrandDataUris() {

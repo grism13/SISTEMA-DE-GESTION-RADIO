@@ -1,3 +1,4 @@
+import { brandGetAsset } from '../../core/brand-assets.js';
 import {
   DIAS_SEMANA,
   ESTATUS_PROGRAMA,
@@ -11,6 +12,10 @@ import {
 } from '../../core/formatters.js';
 
 export const FALLBACK_COVER_URI = resolveCoverUrl('');
+
+export function progGetPlaceholderUri() {
+  return brandGetAsset('placeholderPrograma') || FALLBACK_COVER_URI;
+}
 
 const PROGRAMAS_DAY_ORDER_MAP = new Map(
   DIAS_SEMANA.map((dia, index) => [normalizeTextKey(dia), index])
@@ -66,52 +71,87 @@ function formatRotativoVigencia(prog, tiposPrograma = [], includeList = false) {
 }
 
 function buildCoverImgAttrs(prog) {
-  const coverSrc = resolveCoverUrl(prog);
+  const resolvedSrc = resolveCoverUrl(prog);
+  const placeholderSrc = progGetPlaceholderUri();
+  const isPlaceholder = resolvedSrc === FALLBACK_COVER_URI;
+  const coverSrc = isPlaceholder ? placeholderSrc : resolvedSrc;
   const fileId = String(prog?.Imagen_Portada_FileId || '').trim();
   const rawImg = String(prog?.Imagen_Portada || '').trim();
   const coverPath = rawImg && !/^(https?:\/\/|data:image\/)/i.test(rawImg) ? rawImg : '';
   const needsFallback =
-    coverSrc === FALLBACK_COVER_URI && Boolean(fileId || coverPath)
+    isPlaceholder && Boolean(fileId || coverPath)
       ? ' data-cover-needs-fallback="1"'
       : '';
   return `src="${escapeHtml(coverSrc)}" data-cover-file-id="${escapeHtml(fileId)}" data-cover-path="${escapeHtml(coverPath)}"${needsFallback}`;
 }
 
+function progGetStatusPillMeta(estatus) {
+  const key = normalizeTextKey(estatus);
+  if (key === 'al aire') return { bg: '#219955', dot: '#5EC289', label: 'AL AIRE' };
+  if (key === 'en proceso') return { bg: '#E6B941', dot: '#FFDE59', label: 'EN PROCESO' };
+  if (key === 'pendientes' || key === 'pendiente') {
+    return { bg: '#FF9102', dot: '#FFB85B', label: 'PENDIENTE' };
+  }
+  if (key === 'salio del aire') return { bg: '#D62F32', dot: '#FF3131', label: 'SALIÓ DEL AIRE' };
+  return {
+    bg: '#0E4891',
+    dot: '#93C5FD',
+    label: String(estatus || 'SIN ESTATUS').trim().toUpperCase(),
+  };
+}
+
 function renderProgramaCard(prog, tiposPrograma = [], categoriasPrograma = []) {
   const locutores = Array.isArray(prog.locutores) ? prog.locutores : [];
-  const horarios = Array.isArray(prog.horarios) ? prog.horarios : [];
   const locutoresText = locutores.length
     ? locutores.map((l) => l.Nombre_Completo).filter(Boolean).join(', ')
-    : 'Sin locutores asignados';
-  const vigenciaText = formatRotativoVigencia(prog, tiposPrograma, false);
+    : 'Por asignar';
+
+  const statusMeta = progGetStatusPillMeta(prog.Estatus);
+  const tipoMeta = getProgramVisualMeta(prog, tiposPrograma);
+  const tipoColor =
+    tipoMeta.color && tipoMeta.color !== '#64748B' ? tipoMeta.color : '#E6B941';
+  const tipoLabel = tipoMeta.tipo || 'PROGRAMA';
+  const validCat = getValidCategoriaName(prog, categoriasPrograma);
+  const catLabel = validCat || 'SIN CATEGORÍA';
+  const catBg = validCat ? '#0E4891' : '#64748B';
 
   return `
-    <article class="card programa-card hover-lift" data-open-prog="${escapeHtml(prog.ID_Programa)}">
-      <div class="programa-cover">
+    <article class="prog-card" data-open-prog="${escapeHtml(prog.ID_Programa)}">
+      <div class="prog-card-cover">
         <img ${buildCoverImgAttrs(prog)} alt="Portada de ${escapeHtml(prog.Nombre_Programa)}" loading="lazy" />
-        <span class="badge ${getStatusBadgeClass(prog.Estatus)} programa-cover-badge">
-          <span class="badge-dot"></span>${escapeHtml(prog.Estatus)}
+        <span class="prog-status-pill" style="background-color:${escapeHtml(statusMeta.bg)};">
+          <span class="prog-status-dot" style="background-color:${escapeHtml(statusMeta.dot)};"></span>
+          <span>${escapeHtml(statusMeta.label)}</span>
         </span>
       </div>
-      <div class="programa-card-body">
-        <div class="programa-chips">
-          ${renderTipoChip(prog, tiposPrograma)}
-          ${renderCategoriaChip(prog, categoriasPrograma)}
+      <div class="prog-card-body">
+        <div class="prog-card-pills">
+          <span class="prog-meta-pill" style="background-color:${escapeHtml(tipoColor)};">${escapeHtml(tipoLabel)}</span>
+          <span class="prog-meta-pill" style="background-color:${escapeHtml(catBg)};">${escapeHtml(catLabel)}</span>
         </div>
-        <h3 class="programa-card-title">${escapeHtml(prog.Nombre_Programa)}</h3>
-        <p class="programa-card-desc">${escapeHtml(prog.Descripcion || 'Sin descripción registrada.')}</p>
-        ${vigenciaText ? `<p class="programa-vigencia">${escapeHtml(vigenciaText)}</p>` : ''}
-        <p class="form-hint" style="margin-top:auto;"><strong>Locutores:</strong> ${escapeHtml(locutoresText)}</p>
-      </div>
-      <div class="programa-card-footer" data-no-open>
-        <span class="form-hint">${horarios.length} horario(s)</span>
-        <div style="display:flex; gap:var(--space-2);">
-          <button type="button" class="btn btn-secondary btn-sm" data-edit-prog="${escapeHtml(prog.ID_Programa)}">Editar</button>
-          <button type="button" class="btn btn-danger btn-sm" data-del-prog="${escapeHtml(prog.ID_Programa)}">Eliminar</button>
+        <h3 class="prog-card-title">${escapeHtml(prog.Nombre_Programa)}</h3>
+        <p class="prog-card-locutores"><strong>Locutores:</strong> ${escapeHtml(locutoresText)}</p>
+        <div class="prog-card-actions" data-no-open>
+          <button type="button" class="prog-btn-edit" data-edit-prog="${escapeHtml(prog.ID_Programa)}">
+            <span class="material-icons" aria-hidden="true">edit</span>
+            <span>EDITAR</span>
+          </button>
+          <button type="button" class="prog-btn-delete" data-del-prog="${escapeHtml(prog.ID_Programa)}" title="Eliminar programa" aria-label="Eliminar programa">
+            <span class="material-icons" aria-hidden="true">delete</span>
+          </button>
         </div>
       </div>
     </article>
   `;
+}
+
+export function renderProgramasGridCards(programas, tiposPrograma = [], categoriasPrograma = []) {
+  return programas.length > 0
+    ? `<div class="programas-grid">${programas.map((p) => renderProgramaCard(p, tiposPrograma, categoriasPrograma)).join('')}</div>`
+    : `<section class="empty-state">
+        <h3 class="empty-state-title">Sin programas para mostrar</h3>
+        <p class="empty-state-desc">Ajusta los filtros o crea un nuevo programa radial.</p>
+      </section>`;
 }
 
 export function renderProgramasGridView(
@@ -152,34 +192,74 @@ export function renderProgramasGridView(
     )
     .join('');
 
+  const isSearchOpen = Boolean(String(uiState.search || '').trim());
+  const isFiltersOpen = Boolean(uiState.filtersOpen);
+
   container.innerHTML = `
     <div class="programas-toolbar">
-      <div class="programas-filters">
-        <input id="prog-search" type="search" class="input" placeholder="Buscar programa o locutor..." value="${escapeHtml(uiState.search)}" aria-label="Buscar programas" />
-        <select id="prog-status-filter" class="select" aria-label="Filtrar por estatus">
-          <option value="">Todos los estatus</option>
-          ${statusOptions}
-        </select>
-        <select id="prog-tipo-filter" class="select" aria-label="Filtrar por tipo de programa">
-          <option value="">Todos los tipos</option>
-          ${tipoOptions}
-        </select>
-        <select id="prog-categoria-filter" class="select" aria-label="Filtrar por categoría">
-          <option value="">Todas las categorías</option>
-          ${categoriaOptions}
-        </select>
+      <div class="prog-toolbar-left">
+        <div class="prog-search-box ${isSearchOpen ? 'is-open' : ''}" id="prog-search-box">
+          <span class="material-icons prog-search-icon" id="prog-search-icon" aria-hidden="true">search</span>
+          <input
+            id="prog-search"
+            type="text"
+            class="prog-search-input"
+            placeholder="Buscar un programa o locutor..."
+            value="${escapeHtml(uiState.search || '')}"
+            aria-label="Buscar programas"
+            autocomplete="off"
+          />
+          <button type="button" class="prog-search-clear" id="prog-search-clear" title="Limpiar búsqueda" aria-label="Limpiar búsqueda">
+            <span class="material-icons" aria-hidden="true">close</span>
+          </button>
+        </div>
+
+        <button
+          type="button"
+          class="prog-filter-toggle ${isFiltersOpen ? 'is-active' : ''}"
+          id="prog-filter-toggle"
+          title="${isFiltersOpen ? 'Cerrar y restablecer filtros' : 'Mostrar filtros'}"
+          aria-label="Filtros"
+          aria-expanded="${isFiltersOpen ? 'true' : 'false'}"
+        >
+          <span class="material-icons" aria-hidden="true">filter_list</span>
+        </button>
+
+        <div class="prog-filters-drawer ${isFiltersOpen ? 'is-open' : ''}" id="prog-filters-drawer">
+          <div class="prog-filter-pill">
+            <select id="prog-status-filter" class="prog-filter-select" aria-label="Filtrar por estatus">
+              <option value="">Todos los estatus</option>
+              ${statusOptions}
+            </select>
+            <span class="material-icons prog-filter-arrow" aria-hidden="true">expand_circle_down</span>
+          </div>
+          <div class="prog-filter-pill">
+            <select id="prog-tipo-filter" class="prog-filter-select" aria-label="Filtrar por tipo de programa">
+              <option value="">Todos los tipos</option>
+              ${tipoOptions}
+            </select>
+            <span class="material-icons prog-filter-arrow" aria-hidden="true">expand_circle_down</span>
+          </div>
+          <div class="prog-filter-pill">
+            <select id="prog-categoria-filter" class="prog-filter-select" aria-label="Filtrar por categoría">
+              <option value="">Todas las categorías</option>
+              ${categoriaOptions}
+              <option value="__SIN_CATEGORIA__" ${uiState.categoriaFilter === '__SIN_CATEGORIA__' ? 'selected' : ''}>Sin categoría</option>
+            </select>
+            <span class="material-icons prog-filter-arrow" aria-hidden="true">expand_circle_down</span>
+          </div>
+        </div>
       </div>
-      <button type="button" class="btn btn-primary" id="btn-new-programa">+ Nuevo Programa</button>
+
+      <button type="button" class="btn btn-primary" id="btn-new-programa">
+        <span class="material-icons" aria-hidden="true">add</span>
+        <span>NUEVO PROGRAMA</span>
+      </button>
     </div>
 
-    ${
-      programas.length > 0
-        ? `<div class="programas-grid">${programas.map((p) => renderProgramaCard(p, tiposPrograma, categoriasPrograma)).join('')}</div>`
-        : `<section class="empty-state">
-            <h3 class="empty-state-title">Sin programas para mostrar</h3>
-            <p class="empty-state-desc">Ajusta los filtros o crea un nuevo programa radial.</p>
-          </section>`
-    }
+    <div id="prog-grid-region">
+      ${renderProgramasGridCards(programas, tiposPrograma, categoriasPrograma)}
+    </div>
   `;
 }
 

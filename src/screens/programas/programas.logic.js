@@ -20,29 +20,40 @@ import { dispatch, getState, selectProgramasEnriquecidos } from '../../core/stat
 import { validateHorario, validatePrograma, validateTalento } from '../../core/validators.js';
 import { openModal } from '../../components/modal/modal.view.js';
 import { showToast } from '../../components/toast/toast.view.js';
-import { FALLBACK_COVER_URI, renderProgramaDetailView, renderProgramasGridView } from './programas.view.js';
+import {
+  FALLBACK_COVER_URI,
+  progGetPlaceholderUri,
+  renderProgramaDetailView,
+  renderProgramasGridCards,
+  renderProgramasGridView,
+} from './programas.view.js';
 
 function attachCoverFallbackListeners(root) {
   if (!root || typeof root.querySelectorAll !== 'function') return;
+  const fallbackSrc = progGetPlaceholderUri();
   root.querySelectorAll('img[data-cover-file-id], img[data-cover-path], img[data-cover-needs-fallback="1"]').forEach((img) => {
     const handleFallback = async () => {
       if (img.dataset.coverTriedBase64 === '1') {
-        img.src = FALLBACK_COVER_URI;
+        if (img.getAttribute('src') !== fallbackSrc) {
+          img.src = fallbackSrc;
+        }
         return;
       }
       img.dataset.coverTriedBase64 = '1';
       const fileId = img.dataset.coverFileId || '';
       const path = img.dataset.coverPath || '';
       if (!fileId && !path) {
-        img.src = FALLBACK_COVER_URI;
+        if (img.getAttribute('src') !== fallbackSrc) {
+          img.src = fallbackSrc;
+        }
         return;
       }
       try {
         const res = await getCoverBase64({ fileId, path });
-        img.src = res?.dataUrl || FALLBACK_COVER_URI;
+        img.src = res?.dataUrl || fallbackSrc;
       } catch (err) {
         console.warn('[CoverFallback]', err);
-        img.src = FALLBACK_COVER_URI;
+        img.src = fallbackSrc;
       }
     };
 
@@ -58,6 +69,7 @@ function attachCoverFallbackListeners(root) {
 
 const programasUiState = {
   search: '',
+  filtersOpen: false,
   statusFilter: '',
   tipoFilter: '',
   categoriaFilter: '',
@@ -103,17 +115,24 @@ function renderRotativoFechasChips(fechas) {
     .join('');
 }
 
-function filterProgramas(list, tiposPrograma) {
+function filterProgramas(list, tiposPrograma, categoriasPrograma = []) {
   const term = programasUiState.search.trim().toLowerCase();
   const tipoFilterNorm = normalizeTextKey(programasUiState.tipoFilter);
   const categoriaFilterNorm = normalizeTextKey(programasUiState.categoriaFilter);
+  const validCatNames = new Set(
+    (categoriasPrograma || [])
+      .map((c) => normalizeTextKey(c?.Nombre_Categoria))
+      .filter(Boolean)
+  );
   return list.filter((p) => {
     if (programasUiState.statusFilter && p.Estatus !== programasUiState.statusFilter) return false;
     if (tipoFilterNorm) {
       const meta = getProgramVisualMeta(p, tiposPrograma);
       if (normalizeTextKey(meta.tipo) !== tipoFilterNorm) return false;
     }
-    if (categoriaFilterNorm && normalizeTextKey(p.Categoria) !== categoriaFilterNorm) {
+    if (programasUiState.categoriaFilter === '__SIN_CATEGORIA__') {
+      if (validCatNames.has(normalizeTextKey(p.Categoria))) return false;
+    } else if (categoriaFilterNorm && normalizeTextKey(p.Categoria) !== categoriaFilterNorm) {
       return false;
     }
     if (!term) return true;
@@ -690,14 +709,51 @@ export function mountProgramasScreen(container, state, options = {}) {
     const tiposPrograma = getTiposProgramaList(currentState);
     const categoriasPrograma = getCategoriasProgramaList(currentState);
     const all = selectProgramasEnriquecidos(currentState);
-    const filtered = filterProgramas(all, tiposPrograma);
+    const filtered = filterProgramas(all, tiposPrograma, categoriasPrograma);
     const activeProg = programasUiState.selectedId
       ? all.find((p) => p.ID_Programa === programasUiState.selectedId)
       : null;
 
+    const bindActionListeners = (scope) => {
+      scope.querySelectorAll('[data-edit-prog]').forEach((btn) => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const target = all.find((p) => p.ID_Programa === btn.dataset.editProg);
+          if (target) openProgramaFormModal(target, paint);
+        });
+      });
+
+      scope.querySelectorAll('[data-del-prog]').forEach((btn) => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const target = all.find((p) => p.ID_Programa === btn.dataset.delProg);
+          if (target) {
+            handleDeletePrograma(target, () => {
+              programasUiState.selectedId = null;
+              paint();
+            });
+          }
+        });
+      });
+    };
+
+    const bindGridRegion = (gridRegion) => {
+      if (!gridRegion) return;
+      attachCoverFallbackListeners(gridRegion);
+      gridRegion.querySelectorAll('[data-open-prog]').forEach((card) => {
+        card.addEventListener('click', (e) => {
+          if (e.target.closest('[data-no-open]')) return;
+          programasUiState.selectedId = card.dataset.openProg;
+          paint();
+        });
+      });
+      bindActionListeners(gridRegion);
+    };
+
     if (activeProg) {
       renderProgramaDetailView(container, activeProg, all.length, tiposPrograma);
       attachCoverFallbackListeners(container);
+      bindActionListeners(container);
       container.querySelector('#btn-back-grid')?.addEventListener('click', () => {
         programasUiState.selectedId = null;
         paint();
@@ -720,19 +776,58 @@ export function mountProgramasScreen(container, state, options = {}) {
       });
     } else {
       renderProgramasGridView(container, filtered, programasUiState, tiposPrograma, categoriasPrograma);
-      attachCoverFallbackListeners(container);
+      const gridRegion = container.querySelector('#prog-grid-region');
+      bindGridRegion(gridRegion);
 
+      const searchBox = container.querySelector('#prog-search-box');
       const searchEl = container.querySelector('#prog-search');
+      const searchIcon = container.querySelector('#prog-search-icon');
+      const searchClear = container.querySelector('#prog-search-clear');
+
+      const updateGridOnly = () => {
+        if (!gridRegion) return;
+        const nextFiltered = filterProgramas(all, tiposPrograma, categoriasPrograma);
+        gridRegion.innerHTML = renderProgramasGridCards(
+          nextFiltered,
+          tiposPrograma,
+          categoriasPrograma
+        );
+        bindGridRegion(gridRegion);
+      };
+
+      searchIcon?.addEventListener('click', () => {
+        searchEl?.focus();
+      });
+
       searchEl?.addEventListener('input', (e) => {
         programasUiState.search = e.target.value;
-        const pos = e.target.selectionStart;
-        paint();
-        const next = container.querySelector('#prog-search');
-        if (next) {
-          next.focus();
-          next.setSelectionRange(pos, pos);
-        }
+        searchBox?.classList.toggle('is-open', Boolean(programasUiState.search.trim()));
+        updateGridOnly();
       });
+
+      searchClear?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        programasUiState.search = '';
+        if (searchEl) {
+          searchEl.value = '';
+          searchEl.blur();
+        }
+        searchBox?.classList.remove('is-open');
+        updateGridOnly();
+      });
+
+      container.querySelector('#prog-filter-toggle')?.addEventListener('click', () => {
+        if (programasUiState.filtersOpen) {
+          programasUiState.filtersOpen = false;
+          programasUiState.statusFilter = '';
+          programasUiState.tipoFilter = '';
+          programasUiState.categoriaFilter = '';
+        } else {
+          programasUiState.filtersOpen = true;
+        }
+        paint();
+      });
+
       container.querySelector('#prog-status-filter')?.addEventListener('change', (e) => {
         programasUiState.statusFilter = e.target.value;
         paint();
@@ -751,33 +846,7 @@ export function mountProgramasScreen(container, state, options = {}) {
           paint();
         });
       });
-      container.querySelectorAll('[data-open-prog]').forEach((card) => {
-        card.addEventListener('click', (e) => {
-          if (e.target.closest('[data-no-open]')) return;
-          programasUiState.selectedId = card.dataset.openProg;
-          paint();
-        });
-      });
     }
-
-    container.querySelectorAll('[data-edit-prog]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const target = all.find((p) => p.ID_Programa === btn.dataset.editProg);
-        if (target) openProgramaFormModal(target, paint);
-      });
-    });
-
-    container.querySelectorAll('[data-del-prog]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const target = all.find((p) => p.ID_Programa === btn.dataset.delProg);
-        if (target) {
-          handleDeletePrograma(target, () => {
-            programasUiState.selectedId = null;
-            paint();
-          });
-        }
-      });
-    });
   };
 
   paint();
