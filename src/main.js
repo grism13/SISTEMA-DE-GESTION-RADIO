@@ -1,4 +1,5 @@
 import { getInitialData } from './core/api.js';
+import { brandGetAsset } from './core/brand-assets.js';
 import { escapeHtml } from './core/formatters.js';
 import { initRouter, navigate, registerScreen, renderActiveRoute, ROUTES } from './core/router.js';
 import { dispatch, getState, subscribe } from './core/state.js';
@@ -14,44 +15,24 @@ import { mountRedesScreen } from './screens/redes/redes.logic.js';
 import { mountReportesScreen } from './screens/reportes/reportes.logic.js';
 import { mountConfiguracionScreen } from './screens/configuracion/configuracion.logic.js';
 
-function getModeStatusLabel(state) {
-  if (!state.connected) return { text: 'Sin conexión', cls: 'mode-pill--disconnected' };
-  if (state.mode === 'gas-native') return { text: 'Producción GAS', cls: 'mode-pill--connected' };
-  if (state.mode === 'gas-bridge') return { text: 'Puente GAS', cls: 'mode-pill--connected' };
-  return { text: 'CSV (Cambios locales)', cls: 'mode-pill--local' };
-}
-
 function renderTopbar(state) {
   const topbar = document.getElementById('topbar-root');
   if (!topbar) return;
 
   const routeTitle = ROUTES[state.route]?.label || 'Unimar Radio Global';
-  const status = getModeStatusLabel(state);
 
   topbar.innerHTML = `
     <div class="topbar-title-group">
       <h1 class="topbar-title">${escapeHtml(routeTitle)}</h1>
     </div>
-    <div class="topbar-meta">
-      <button type="button" class="mode-pill ${status.cls}" id="btn-topbar-conn" title="Configurar conexión de datos">
-        <span class="mode-pill-dot" aria-hidden="true"></span>
-        <span>${escapeHtml(status.text)}</span>
-      </button>
-    </div>
   `;
-
-  topbar.querySelector('#btn-topbar-conn')?.addEventListener('click', handleOpenConnection);
 }
 
 function renderEmptyUnconnectedState(container) {
+  const logoUrl = brandGetAsset('logoFondoBlanco');
   container.innerHTML = `
     <section class="empty-state">
-      <div class="empty-state-icon" aria-hidden="true">
-        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/>
-          <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>
-        </svg>
-      </div>
+      ${logoUrl ? `<img src="${escapeHtml(logoUrl)}" alt="Unimar Radio Global" style="max-width:220px; height:auto; margin-bottom:var(--space-2);" />` : ''}
       <h2 class="empty-state-title">Conecta una fuente de datos para comenzar</h2>
       <p class="empty-state-desc">
         No hay datos precargados ni URLs fijas. Conecta tu Web App de Google Apps Script (<code>/exec</code>)

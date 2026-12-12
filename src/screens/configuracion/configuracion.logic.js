@@ -1,7 +1,8 @@
-import { deleteRecord, saveRecord } from '../../core/api.js';
+import { deleteRecord, getConnectionConfig, getInitialData, saveRecord } from '../../core/api.js';
 import { escapeHtml, generateNextId } from '../../core/formatters.js';
 import { dispatch, getState } from '../../core/state.js';
 import { validateTipoPrograma } from '../../core/validators.js';
+import { openConnectionModal } from '../../components/modal/connection-modal.js';
 import { openModal } from '../../components/modal/modal.view.js';
 import { showToast } from '../../components/toast/toast.view.js';
 import { renderConfiguracionView } from './configuracion.view.js';
@@ -339,6 +340,36 @@ function openCatalogoModal(existing = null, onDone) {
   });
 }
 
+function cfgAdvMaskUrl(rawUrl) {
+  const clean = String(rawUrl || '').trim();
+  if (!clean) return '';
+  if (clean.length <= 44) return clean;
+  return `${clean.slice(0, 28)}…${clean.slice(-12)}`;
+}
+
+function cfgAdvBuildConnectionInfo(state) {
+  const cfg = getConnectionConfig();
+  if (!state?.connected || cfg.mode === 'unconfigured') {
+    return { statusLabel: 'Sin conexión', badgeClass: 'badge--pendiente', maskedUrl: '' };
+  }
+  if (cfg.mode === 'gas-native') {
+    return { statusLabel: 'Producción GAS (Nativo)', badgeClass: 'badge--aire', maskedUrl: 'Google Apps Script nativo' };
+  }
+  if (cfg.mode === 'gas-bridge') {
+    return {
+      statusLabel: 'Puente GAS conectado',
+      badgeClass: 'badge--aire',
+      maskedUrl: cfgAdvMaskUrl(cfg.bridgeUrl),
+    };
+  }
+  const csvCount = Object.values(cfg.csvUrls || {}).filter((u) => String(u || '').trim()).length;
+  return {
+    statusLabel: 'Modo CSV',
+    badgeClass: 'badge--proceso',
+    maskedUrl: cfg.primaryUrl ? cfgAdvMaskUrl(cfg.primaryUrl) : `${csvCount} hoja(s) CSV`,
+  };
+}
+
 export function mountConfiguracionScreen(container) {
   const paint = () => {
     const state = getState();
@@ -349,8 +380,25 @@ export function mountConfiguracionScreen(container) {
       ...c,
       _rowKey: c._rowKey || `${c.Decanato}||${c.Carrera}`,
     }));
+    const advInfo = cfgAdvBuildConnectionInfo(state);
 
-    renderConfiguracionView(container, tipos, categorias, becarios, catalogo);
+    renderConfiguracionView(container, tipos, categorias, becarios, catalogo, advInfo);
+
+    container.querySelector('#cfg-adv-btn-conn')?.addEventListener('click', () => {
+      openConnectionModal({
+        onSaved: async () => {
+          dispatch({ type: 'SET_LOADING', loading: true });
+          try {
+            const res = await getInitialData();
+            dispatch({ type: 'SET_DATASET', ...res });
+            showToast({ message: 'Conexión actualizada y datos sincronizados.', type: 'success' });
+          } catch (err) {
+            dispatch({ type: 'SET_ERROR', error: err.message });
+            showToast({ message: err.message || 'Error al sincronizar.', type: 'error' });
+          }
+        },
+      });
+    });
 
     container.querySelector('#btn-new-tipo')?.addEventListener('click', () => openTipoModal(null, paint));
     container.querySelectorAll('[data-edit-tipo]').forEach((btn) => {

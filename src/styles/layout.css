@@ -1,6 +1,6 @@
 .app-shell {
-  display: grid;
-  grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
+  display: block;
+  padding-left: 82px;
   min-height: 100vh;
 }
 
@@ -21,8 +21,8 @@
   gap: var(--space-4);
   height: var(--topbar-height);
   padding: 0 var(--space-6);
-  background-color: var(--color-bg-surface);
-  border-bottom: 1px solid var(--color-border-default);
+  background-color: var(--surface-card);
+  border-bottom: 1px solid var(--border-subtle);
 }
 
 .topbar-title-group {
@@ -33,9 +33,10 @@
 }
 
 .topbar-title {
-  font-size: var(--text-lg);
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: var(--text-xl);
   font-weight: 700;
-  color: var(--color-text-primary);
+  color: var(--brand-blue);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -61,7 +62,7 @@
 
 @media (max-width: 768px) {
   .app-shell {
-    grid-template-columns: 1fr;
+    padding-left: 0;
     padding-bottom: 4.5rem;
   }
 

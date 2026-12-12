@@ -44,3 +44,47 @@
   background-color: var(--color-bg-surface);
   cursor: pointer;
 }
+
+.cfg-adv-panel {
+  margin-top: var(--space-5);
+  background-color: var(--surface-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: 16px;
+  padding: var(--space-4) var(--space-5);
+}
+
+.cfg-adv-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  cursor: pointer;
+  list-style: none;
+}
+
+.cfg-adv-summary::-webkit-details-marker {
+  display: none;
+}
+
+.cfg-adv-title {
+  font-size: var(--text-base);
+  font-weight: 700;
+  color: var(--brand-blue);
+  display: block;
+}
+
+.cfg-adv-subtitle {
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+}
+
+.cfg-adv-body {
+  margin-top: var(--space-4);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--border-subtle);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}

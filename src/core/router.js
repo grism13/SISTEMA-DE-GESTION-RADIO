@@ -2,12 +2,12 @@ import { escapeHtml } from './formatters.js';
 import { dispatch, getState } from './state.js';
 
 export const ROUTES = Object.freeze({
-  dashboard: { id: 'dashboard', label: 'Dashboard' },
+  dashboard: { id: 'dashboard', label: 'Resumen' },
   programas: { id: 'programas', label: 'Programas' },
   talentos: { id: 'talentos', label: 'Talentos' },
-  horarios: { id: 'horarios', label: 'Horarios' },
-  redes: { id: 'redes', label: 'Control de Redes' },
-  reportes: { id: 'reportes', label: 'Reportes Semanales' },
+  horarios: { id: 'horarios', label: 'Programación' },
+  redes: { id: 'redes', label: 'Gestión de Contenido' },
+  reportes: { id: 'reportes', label: 'Informe Semanal' },
   configuracion: { id: 'configuracion', label: 'Configuración' },
 });
 

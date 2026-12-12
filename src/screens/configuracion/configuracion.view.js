@@ -181,7 +181,34 @@ function renderCatalogoCard(catalogo) {
   `;
 }
 
-export function renderConfiguracionView(container, tipos, categorias, becarios, catalogo) {
+function cfgAdvRenderSection(advInfo) {
+  return `
+    <details class="cfg-adv-panel">
+      <summary class="cfg-adv-summary">
+        <div>
+          <span class="cfg-adv-title">Configuraciones Avanzadas</span>
+          <span class="cfg-adv-subtitle">Conexión técnica de datos · Uso exclusivo de administración</span>
+        </div>
+        <span class="material-icons" aria-hidden="true" style="color:var(--text-secondary);">expand_more</span>
+      </summary>
+      <div class="cfg-adv-body">
+        <div style="display:flex; flex-direction:column; gap:0.25rem;">
+          <span class="badge ${advInfo.badgeClass}" style="align-self:flex-start;">${escapeHtml(advInfo.statusLabel)}</span>
+          ${
+            advInfo.maskedUrl
+              ? `<span class="form-hint">Origen: <code>${escapeHtml(advInfo.maskedUrl)}</code></span>`
+              : '<span class="form-hint">Sin URL externa configurada.</span>'
+          }
+        </div>
+        <button type="button" class="btn btn-secondary btn-sm" id="cfg-adv-btn-conn">
+          Configurar Conexión de Datos
+        </button>
+      </div>
+    </details>
+  `;
+}
+
+export function renderConfiguracionView(container, tipos, categorias, becarios, catalogo, advInfo) {
   container.innerHTML = `
     <div class="config-grid">
       ${renderTiposCard(tipos)}
@@ -189,5 +216,6 @@ export function renderConfiguracionView(container, tipos, categorias, becarios, 
       ${cfgBecRenderCard(becarios)}
       ${renderCatalogoCard(catalogo)}
     </div>
+    ${cfgAdvRenderSection(advInfo)}
   `;
 }

@@ -8,11 +8,34 @@ const ROOT = path.resolve(__dirname, '..');
 const INDEX_PATH = path.join(ROOT, 'index.html');
 const DIST_DIR = path.join(ROOT, 'dist');
 const OUT_FILE = path.join(DIST_DIR, 'unimar-radio-admin.html');
+const BRAND_DIR = path.join(ROOT, 'src', 'assets', 'brand');
+
+const BRAND_PNG_FILES = {
+  isotipoNaranja: 'isotipo-naranja.png',
+  isotipoBlanco: 'isotipo-blanco.png',
+  logoFondoAzul: 'logo-fondo-azul.png',
+  logoFondoNaranja: 'logo-fondo-naranja.png',
+  logoFondoBlanco: 'logo-fondo-blanco.png',
+};
+
+function loadBrandDataUris() {
+  const result = {};
+  for (const [key, filename] of Object.entries(BRAND_PNG_FILES)) {
+    const abs = path.join(BRAND_DIR, filename);
+    if (!fs.existsSync(abs)) {
+      throw new Error(`Falta asset de marca requerido: ${abs}`);
+    }
+    const b64 = fs.readFileSync(abs).toString('base64');
+    result[key] = `data:image/png;base64,${b64}`;
+  }
+  return result;
+}
 
 function collectCss(html) {
   const linkRegex = /<link\s+rel="stylesheet"\s+href="([^"]+)"\s*\/?>/gi;
   const styles = [];
-  const cleanedHtml = html.replace(linkRegex, (_, href) => {
+  const cleanedHtml = html.replace(linkRegex, (full, href) => {
+    if (/^https?:\/\//i.test(href)) return full;
     const abs = path.resolve(ROOT, href);
     if (fs.existsSync(abs)) {
       styles.push(`/* ${href} */\n${fs.readFileSync(abs, 'utf8')}`);
@@ -56,15 +79,29 @@ function stripModuleSyntax(code) {
 }
 
 function buildStandalone() {
-  const indexHtml = fs.readFileSync(INDEX_PATH, 'utf8');
+  const brandAssets = loadBrandDataUris();
+  const indexHtml = fs.readFileSync(INDEX_PATH, 'utf8').replace(
+    /href="\.\/src\/assets\/brand\/isotipo-naranja\.png"/gi,
+    () => `href="${brandAssets.isotipoNaranja}"`
+  );
   const { cleanedHtml, bundledCss } = collectCss(indexHtml);
 
   const modules = resolveImportOrder('src/main.js');
+  if (!modules.some((m) => m.relPath === path.join('src', 'core', 'brand-assets.js'))) {
+    const brandModPath = path.join(ROOT, 'src', 'core', 'brand-assets.js');
+    if (fs.existsSync(brandModPath)) {
+      modules.unshift({
+        relPath: path.join('src', 'core', 'brand-assets.js'),
+        code: fs.readFileSync(brandModPath, 'utf8'),
+      });
+    }
+  }
   const jsChunks = modules.map(
     (mod) => `/* --- ${mod.relPath} --- */\n${stripModuleSyntax(mod.code)}`
   );
 
-  const iifeBundle = `(function () {\n'use strict';\n\n${jsChunks.join('\n\n')}\n\n})();`;
+  const brandBanner = `window.UNIMAR_BRAND_ASSETS = ${JSON.stringify(brandAssets)};`;
+  const iifeBundle = `(function () {\n'use strict';\n\n${brandBanner}\n\n${jsChunks.join('\n\n')}\n\n})();`;
 
   let outputHtml = cleanedHtml.replace(
     '</head>',
