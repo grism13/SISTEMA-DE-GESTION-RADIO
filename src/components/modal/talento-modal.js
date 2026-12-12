@@ -31,7 +31,7 @@ function renderOptions(items, selected, placeholder) {
   return opts.join('');
 }
 
-export function openTalentoFormModal({ talento = null, onSaved } = {}) {
+export function openTalentoFormModal({ talento = null, onSaved, stacked = false } = {}) {
   const state = getState();
   const catalogo = state.data.CATALOGO_ACADEMICO || [];
   const isEdit = Boolean(talento?.ID_Talento);
@@ -99,6 +99,7 @@ export function openTalentoFormModal({ talento = null, onSaved } = {}) {
 
   openModal({
     title: isEdit ? `Editar Talento (${talento.ID_Talento})` : 'Nuevo Talento',
+    stacked,
     bodyHtml,
     footerHtml,
     onMount: (panel, close) => {

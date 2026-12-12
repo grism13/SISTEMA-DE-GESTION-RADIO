@@ -19,10 +19,17 @@ import { navigate } from '../../core/router.js';
 import { dispatch, getState, selectProgramasEnriquecidos } from '../../core/state.js';
 import { validateHorario, validatePrograma, validateTalento } from '../../core/validators.js';
 import { openModal } from '../../components/modal/modal.view.js';
+import { openTalentoFormModal } from '../../components/modal/talento-modal.js';
 import { showToast } from '../../components/toast/toast.view.js';
 import {
   FALLBACK_COVER_URI,
   progGetPlaceholderUri,
+  progModBuildFormBodyHtml,
+  progModRenderCoverPreviewHtml,
+  progModRenderHorariosDaysGrid,
+  progModRenderLocutoresOptions,
+  progModRenderSelectedLocutoresChips,
+  progModRenderVigenciaChips,
   renderProgramaDetailView,
   renderProgramasGridCards,
   renderProgramasGridView,
@@ -183,6 +190,113 @@ function renderScheduleDraftRows(horariosDraft) {
     .join('');
 }
 
+function progModAutoGrow(el) {
+  if (!el) return;
+  el.style.height = 'auto';
+  el.style.height = `${Math.max(54, el.scrollHeight)}px`;
+}
+
+function progModShowErrorPopup(message) {
+  const existing = document.getElementById('prog-mod-error-overlay');
+  if (existing) existing.remove();
+
+  const overlay = document.createElement('div');
+  overlay.id = 'prog-mod-error-overlay';
+  overlay.className = 'prog-mod-error-overlay';
+  overlay.setAttribute('role', 'alertdialog');
+  overlay.setAttribute('aria-modal', 'true');
+  overlay.innerHTML = `
+    <div class="prog-mod-error-card">
+      <span class="material-icons" aria-hidden="true">error_outline</span>
+      <p class="prog-mod-error-msg">${escapeHtml(message || 'Verifica los datos ingresados.')}</p>
+      <span class="prog-mod-error-hint">Toca en cualquier lugar para cerrar</span>
+    </div>
+  `;
+
+  const closePopup = () => {
+    overlay.remove();
+    document.removeEventListener('keydown', onEsc, true);
+  };
+  const onEsc = (e) => {
+    if (e.key === 'Escape') {
+      e.stopImmediatePropagation();
+      closePopup();
+    }
+  };
+
+  overlay.addEventListener('click', closePopup);
+  document.addEventListener('keydown', onEsc, true);
+  document.body.appendChild(overlay);
+}
+
+function progModBuildAcademicMaps(catalogo = [], talentos = []) {
+  const decSet = new Set();
+  const carrerasByDec = new Map();
+  const decByCarrera = new Map();
+
+  const addPair = (rawDec, rawCar) => {
+    const dec = String(rawDec || '').trim();
+    const car = String(rawCar || '').trim();
+    if (dec) {
+      decSet.add(dec);
+      if (!carrerasByDec.has(dec)) carrerasByDec.set(dec, new Set());
+      if (car) carrerasByDec.get(dec).add(car);
+    }
+    if (car && dec && !decByCarrera.has(normalizeTextKey(car))) {
+      decByCarrera.set(normalizeTextKey(car), dec);
+    }
+  };
+
+  for (const row of catalogo || []) addPair(row?.Decanato, row?.Carrera);
+  for (const t of talentos || []) addPair(t?.Decanato, t?.Carrera);
+
+  const allDecanatos = Array.from(decSet).sort((a, b) => a.localeCompare(b, 'es'));
+  const allCarrerasSet = new Set();
+  for (const set of carrerasByDec.values()) {
+    for (const c of set) allCarrerasSet.add(c);
+  }
+  for (const t of talentos || []) {
+    const car = String(t?.Carrera || '').trim();
+    if (car) allCarrerasSet.add(car);
+  }
+
+  return {
+    allDecanatos,
+    allCarreras: Array.from(allCarrerasSet).sort((a, b) => a.localeCompare(b, 'es')),
+    carrerasByDec,
+    decByCarrera,
+  };
+}
+
+function progModFindHorarioCollisions(horariosDraft, currentProgId, state) {
+  const programas = state?.data?.PROGRAMAS || [];
+  const horarios = state?.data?.HORARIOS || [];
+  const onAirProgs = new Map(
+    programas
+      .filter((p) => normalizeTextKey(p?.Estatus) === 'al aire' && p.ID_Programa !== currentProgId)
+      .map((p) => [p.ID_Programa, p.Nombre_Programa || p.ID_Programa])
+  );
+
+  const collisions = [];
+  for (const draft of horariosDraft || []) {
+    const dDay = normalizeTextKey(draft?.Dia_Semana);
+    const dTime = normalizeTime12h(draft?.Hora_Emision);
+    if (!dDay || !dTime) continue;
+
+    for (const h of horarios) {
+      if (!onAirProgs.has(h.ID_Programa)) continue;
+      if (normalizeTextKey(h.Dia_Semana) === dDay && normalizeTime12h(h.Hora_Emision) === dTime) {
+        collisions.push({
+          dia: draft.Dia_Semana,
+          hora: dTime,
+          programa: onAirProgs.get(h.ID_Programa),
+        });
+      }
+    }
+  }
+  return collisions;
+}
+
 function openProgramaFormModal(prog = null, onCompleted) {
   const state = getState();
   const isEdit = Boolean(prog?.ID_Programa);
@@ -231,156 +345,32 @@ function openProgramaFormModal(prog = null, onCompleted) {
   const removedHorarioIds = [];
   const fechasEspecificas = parseFechasEspecificas(prog?.Fechas_Especificas);
   let pendingCoverFile = null;
+  let coverCleared = false;
+  let activePopoverDay = '';
+  const locFilterState = {
+    open: false,
+    filtersOpen: false,
+    search: '',
+    decanato: '',
+    carrera: '',
+  };
 
   const initialColor = getProgramTypeColor(initialTipo, allTipos);
-  const initialCoverPreview = resolveCoverUrl(prog);
-
-  const bodyHtml = `
-    <form id="programa-crud-form" class="form-grid" novalidate>
-      <div class="form-grid" style="grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));">
-        <div class="form-field">
-          <label class="form-label" for="prog-nombre">Nombre del Programa *</label>
-          <input id="prog-nombre" class="input" type="text" required value="${escapeHtml(prog?.Nombre_Programa || '')}" />
-        </div>
-        <div class="form-field">
-          <label class="form-label" for="prog-tipo">Tipo de Programa</label>
-          <div class="prog-tipo-select-wrap">
-            <span id="prog-tipo-color-dot" class="prog-tipo-color-dot" style="background-color:${escapeHtml(initialColor)};" title="Color del tipo"></span>
-            <select id="prog-tipo" class="select">
-              ${tipoOptionsList
-                .map(
-                  (t) =>
-                    `<option value="${escapeHtml(t.Nombre_Tipo)}" ${normalizeTextKey(initialTipo) === normalizeTextKey(t.Nombre_Tipo) ? 'selected' : ''}>${escapeHtml(t.Nombre_Tipo)}</option>`
-                )
-                .join('')}
-            </select>
-          </div>
-        </div>
-        <div class="form-field">
-          <label class="form-label" for="prog-categoria">Categoría</label>
-          <select id="prog-categoria" class="select">
-            <option value="" ${!selectedCategoria ? 'selected' : ''}>Sin categoría</option>
-            ${categoriaOptionsList
-              .map(
-                (c) =>
-                  `<option value="${escapeHtml(c.Nombre_Categoria)}" ${normalizeTextKey(selectedCategoria) === normalizeTextKey(c.Nombre_Categoria) ? 'selected' : ''}>${escapeHtml(c.Nombre_Categoria)}</option>`
-              )
-              .join('')}
-          </select>
-        </div>
-      </div>
-
-      <div class="form-field">
-        <label class="form-label" for="prog-desc">Descripción</label>
-        <textarea id="prog-desc" class="textarea" rows="2">${escapeHtml(prog?.Descripcion || '')}</textarea>
-      </div>
-
-      <div class="form-field">
-        <span class="form-label">Estatus *</span>
-        <div class="segmented-group" id="prog-status-group">
-          ${ESTATUS_PROGRAMA.map(
-            (st) => `<button type="button" class="segmented-btn ${selectedStatus === st ? 'is-selected' : ''}" data-status-val="${escapeHtml(st)}">${escapeHtml(st)}</button>`
-          ).join('')}
-        </div>
-      </div>
-
-      <div class="form-field">
-        <label class="form-label" for="prog-obs">Observaciones / Motivo</label>
-        <input id="prog-obs" class="input" type="text" placeholder="Motivo del estatus o notas de producción..." value="${escapeHtml(prog?.Observaciones_Motivo || '')}" />
-      </div>
-
-      <div class="form-field" id="prog-fechas-wrap" style="display:none; grid-template-columns: 1fr 1fr; gap: var(--space-3);">
-        <div>
-          <label class="form-label" for="prog-f-inicio">Fecha Inicio *</label>
-          <input id="prog-f-inicio" class="input" type="date" value="${escapeHtml(prog?.Fecha_Inicio || '')}" />
-        </div>
-        <div>
-          <label class="form-label" for="prog-f-limite">Fecha Límite *</label>
-          <input id="prog-f-limite" class="input" type="date" value="${escapeHtml(prog?.Fecha_Limite || '')}" />
-        </div>
-      </div>
-
-      <div id="prog-rotativo-vigencia-box" class="rotativo-vigencia-box" style="display:none;">
-        <span class="form-label">Vigencia del Programa Rotativo</span>
-        <div style="display:grid; grid-template-columns: 1fr 1fr; gap: var(--space-3);">
-          <div>
-            <label class="form-label" for="prog-rot-f-inicio">Por periodo — Fecha Inicio</label>
-            <input id="prog-rot-f-inicio" class="input" type="date" value="${escapeHtml(prog?.Fecha_Inicio || '')}" />
-          </div>
-          <div>
-            <label class="form-label" for="prog-rot-f-limite">Por periodo — Fecha Límite</label>
-            <input id="prog-rot-f-limite" class="input" type="date" value="${escapeHtml(prog?.Fecha_Limite || '')}" />
-          </div>
-        </div>
-        <div>
-          <label class="form-label" for="prog-rot-fecha-input">Por fechas específicas</label>
-          <div style="display:flex; gap:var(--space-2); flex-wrap:wrap; align-items:center;">
-            <input id="prog-rot-fecha-input" class="input" type="date" style="max-width:12rem;" />
-            <button type="button" class="btn btn-secondary btn-sm" id="btn-add-rot-fecha">+ Agregar fecha</button>
-          </div>
-          <div id="prog-rot-fechas-chips" class="rotativo-date-chips">
-            ${renderRotativoFechasChips(fechasEspecificas)}
-          </div>
-        </div>
-      </div>
-
-      <div class="form-field">
-        <div style="display:flex; justify-content:space-between; align-items:center;">
-          <span class="form-label">Locutores</span>
-          <button type="button" class="btn btn-secondary btn-sm" id="btn-toggle-inline-tal">+ Nuevo Talento</button>
-        </div>
-        <div class="locutores-picker">
-          <input id="loc-search" type="search" class="input" placeholder="Filtrar locutores..." />
-          <div id="loc-checkboxes" class="locutores-picker-list">
-            ${renderLocutoresCheckboxes(state.data.TALENTOS, selectedLocutores)}
-          </div>
-        </div>
-        <div id="inline-talento-box" class="card" hidden style="margin-top:var(--space-2); padding:var(--space-3); background:var(--color-bg-subtle);">
-          <strong style="font-size:var(--text-xs);">Registro rápido de talento</strong>
-          <div class="form-grid" style="grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); margin-top:var(--space-2);">
-            <input id="inl-tal-nombre" class="input" type="text" placeholder="Nombre completo *" />
-            <select id="inl-tal-tipo" class="select">${TIPOS_TALENTO.map((t) => `<option value="${escapeHtml(t)}">${escapeHtml(t)}</option>`).join('')}</select>
-            <input id="inl-tal-tel" class="input" type="tel" placeholder="+58 412-1234567 *" />
-            <input id="inl-tal-dec" class="input" type="text" placeholder="Decanato (si aplica)" />
-            <input id="inl-tal-car" class="input" type="text" placeholder="Carrera (si aplica)" />
-            <input id="inl-tal-grado" class="input" type="text" placeholder="Área/Grado (Profesor)" />
-          </div>
-          <div style="display:flex; justify-content:flex-end; gap:var(--space-2); margin-top:var(--space-2);">
-            <button type="button" class="btn btn-ghost btn-sm" id="btn-cancel-inline-tal">Cerrar</button>
-            <button type="button" class="btn btn-primary btn-sm" id="btn-save-inline-tal">Agregar y Seleccionar</button>
-          </div>
-        </div>
-      </div>
-
-      <div class="form-field">
-        <label class="form-label" for="prog-cover-file">Portada (imagen o URL)</label>
-        <div style="display:flex; gap:var(--space-3); align-items:center; flex-wrap:wrap;">
-          <img id="prog-cover-preview" src="${escapeHtml(initialCoverPreview)}" data-cover-file-id="${escapeHtml(prog?.Imagen_Portada_FileId || '')}" data-cover-path="${escapeHtml(prog?.Imagen_Portada && !/^(https?:\/\/|data:image\/)/i.test(prog.Imagen_Portada) ? prog.Imagen_Portada : '')}"${initialCoverPreview === FALLBACK_COVER_URI && (prog?.Imagen_Portada_FileId || (prog?.Imagen_Portada && !/^(https?:\/\/|data:image\/)/i.test(prog.Imagen_Portada))) ? ' data-cover-needs-fallback="1"' : ''} alt="Vista previa" style="width:5.5rem; height:4.1rem; object-fit:cover; border-radius:var(--radius-sm); border:1px solid var(--color-border-default); background:#0f172a;" />
-          <input id="prog-cover-file" type="file" accept="image/*" class="input" style="max-width:16rem;" />
-          <input id="prog-cover-url" type="text" class="input" placeholder="o pega URL / ruta de portada" value="${escapeHtml(prog?.Imagen_Portada || '')}" style="flex:1;" />
-        </div>
-      </div>
-
-      <div id="prog-horarios-box" class="form-field" style="display:none;">
-        <span class="form-label">Definir Horario (activo solo "Al aire")</span>
-        <div style="display:flex; gap:var(--space-2); flex-wrap:wrap;">
-          <select id="new-hor-dia" class="select" style="width:auto;">
-            ${DIAS_SEMANA.map((d) => `<option value="${escapeHtml(d)}">${escapeHtml(d)}</option>`).join('')}
-          </select>
-          <input id="new-hor-hora" class="input" type="text" placeholder="08:00 AM" style="max-width:9rem;" />
-          <button type="button" class="btn btn-secondary btn-sm" id="btn-add-hor-draft">+ Agregar bloque</button>
-        </div>
-        <div class="table-wrap" style="margin-top:var(--space-2);">
-          <table class="table">
-            <thead><tr><th>Día</th><th>Hora</th><th></th></tr></thead>
-            <tbody id="hor-draft-body">${renderScheduleDraftRows(horariosDraft)}</tbody>
-          </table>
-        </div>
-      </div>
-
-      <p id="prog-form-error" class="form-error" role="alert" hidden></p>
-    </form>
-  `;
+  const bodyHtml = progModBuildFormBodyHtml({
+    prog,
+    tipoOptionsList,
+    initialTipo,
+    initialColor,
+    categoriaOptionsList,
+    selectedCategoria,
+    selectedStatus,
+    fechasEspecificas,
+    talentos: state.data.TALENTOS || [],
+    selectedLocutores,
+    horariosDraft,
+    pendingCoverFile,
+    coverCleared,
+  });
 
   const footerHtml = `
     <button type="button" class="btn btn-secondary" data-modal-close>Cancelar</button>
@@ -390,37 +380,73 @@ function openProgramaFormModal(prog = null, onCompleted) {
   `;
 
   openModal({
-    title: isEdit ? `Editar Programa (${prog.ID_Programa})` : 'Nuevo Programa',
+    title: isEdit ? 'EDITAR PROGRAMA' : 'NUEVO PROGRAMA',
     size: 'lg',
     bodyHtml,
     footerHtml,
     onMount: (panel, close) => {
-      attachCoverFallbackListeners(panel);
       const form = panel.querySelector('#programa-crud-form');
-      const errEl = panel.querySelector('#prog-form-error');
       const tipoSel = panel.querySelector('#prog-tipo');
       const tipoDot = panel.querySelector('#prog-tipo-color-dot');
-      const fechasWrap = panel.querySelector('#prog-fechas-wrap');
-      const rotativoBox = panel.querySelector('#prog-rotativo-vigencia-box');
+      const vigenciaCard = panel.querySelector('#prog-vigencia-card');
       const rotFechasChipsEl = panel.querySelector('#prog-rot-fechas-chips');
       const rotFechaInputEl = panel.querySelector('#prog-rot-fecha-input');
-      const horariosBox = panel.querySelector('#prog-horarios-box');
-      const locListEl = panel.querySelector('#loc-checkboxes');
+      const descEl = panel.querySelector('#prog-desc');
+      const obsEl = panel.querySelector('#prog-obs');
+
+      const locToggleBtn = panel.querySelector('#prog-loc-toggle');
+      const locPanelEl = panel.querySelector('#prog-loc-panel');
+      const locSearchBox = panel.querySelector('#loc-search-box');
       const locSearchEl = panel.querySelector('#loc-search');
-      const inlineBox = panel.querySelector('#inline-talento-box');
+      const locSearchIcon = panel.querySelector('#loc-search-icon');
+      const locSearchClear = panel.querySelector('#loc-search-clear');
+      const locFilterToggle = panel.querySelector('#loc-filter-toggle');
+      const locFiltersDrawer = panel.querySelector('#loc-filters-drawer');
+      const locDecSel = panel.querySelector('#loc-decanato-filter');
+      const locCarSel = panel.querySelector('#loc-carrera-filter');
+      const locListEl = panel.querySelector('#loc-checkboxes');
+      const selectedChipsEl = panel.querySelector('#prog-selected-locutores-chips');
+
+      const horariosBox = panel.querySelector('#prog-horarios-box');
+      const horGridEl = panel.querySelector('#prog-hor-days-grid');
+      const horCollisionEl = panel.querySelector('#prog-hor-collision-notice');
+
+      const coverFileInput = panel.querySelector('#prog-cover-file');
+      const coverDropzone = panel.querySelector('#prog-cover-dropzone');
+
+      // Auto-grow textareas on load and input
+      [descEl, obsEl].forEach((ta) => {
+        progModAutoGrow(ta);
+        ta?.addEventListener('input', () => progModAutoGrow(ta));
+      });
 
       const syncConditionals = () => {
         const currentTipos = getTiposProgramaList(getState());
         const tipoVal = tipoSel.value;
         tipoDot.style.backgroundColor = getProgramTypeColor(tipoVal, currentTipos);
-        fechasWrap.style.display = isSpecialProgramType(tipoVal) ? 'grid' : 'none';
-        rotativoBox.style.display = isRotativoProgramType(tipoVal) ? 'flex' : 'none';
+        const showVigencia = isRotativoProgramType(tipoVal) || isSpecialProgramType(tipoVal);
+        vigenciaCard.style.display = showVigencia ? 'flex' : 'none';
         horariosBox.style.display = selectedStatus === 'Al aire' ? 'flex' : 'none';
       };
 
+      // Status POP pills
+      panel.querySelectorAll('#prog-status-group [data-status-val]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          selectedStatus = btn.dataset.statusVal;
+          panel.querySelectorAll('#prog-status-group [data-status-val]').forEach((b) => {
+            b.classList.toggle('is-selected', b === btn);
+          });
+          syncConditionals();
+        });
+      });
+
+      tipoSel.addEventListener('change', syncConditionals);
+      syncConditionals();
+
+      // Vigencia specific dates
       const refreshRotativoFechas = () => {
         if (!rotFechasChipsEl) return;
-        rotFechasChipsEl.innerHTML = renderRotativoFechasChips(fechasEspecificas);
+        rotFechasChipsEl.innerHTML = progModRenderVigenciaChips(fechasEspecificas);
         rotFechasChipsEl.querySelectorAll('[data-rm-rot-fecha]').forEach((btn) => {
           btn.addEventListener('click', () => {
             const idx = fechasEspecificas.indexOf(btn.dataset.rmRotFecha);
@@ -444,153 +470,283 @@ function openProgramaFormModal(prog = null, onCompleted) {
         if (rotFechaInputEl) rotFechaInputEl.value = '';
       });
 
-      panel.querySelectorAll('#prog-status-group [data-status-val]').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          selectedStatus = btn.dataset.statusVal;
-          panel.querySelectorAll('#prog-status-group .segmented-btn').forEach((b) => b.classList.toggle('is-selected', b === btn));
-          syncConditionals();
+      // Locutores collapsible + bidirectional Decanato <-> Carrera + stacked Nuevo Talento
+      const refreshSelectedChips = () => {
+        const talentos = getState().data.TALENTOS || [];
+        selectedChipsEl.innerHTML = progModRenderSelectedLocutoresChips(talentos, selectedLocutores);
+        selectedChipsEl.querySelectorAll('[data-rm-locutor]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            selectedLocutores.delete(btn.dataset.rmLocutor);
+            refreshSelectedChips();
+            refreshLocutoresList();
+          });
         });
-      });
+      };
 
-      tipoSel.addEventListener('change', syncConditionals);
-      syncConditionals();
+      const refreshLocutoresSelects = () => {
+        const st = getState();
+        const maps = progModBuildAcademicMaps(st.data.CATALOGO_ACADEMICO, st.data.TALENTOS);
+        locDecSel.innerHTML = [
+          '<option value="">Todos los decanatos</option>',
+          ...maps.allDecanatos.map(
+            (d) => `<option value="${escapeHtml(d)}" ${locFilterState.decanato === d ? 'selected' : ''}>${escapeHtml(d)}</option>`
+          ),
+        ].join('');
 
-      const bindLocutorCheckboxes = () => {
+        const availableCarreras =
+          locFilterState.decanato && maps.carrerasByDec.has(locFilterState.decanato)
+            ? Array.from(maps.carrerasByDec.get(locFilterState.decanato)).sort((a, b) =>
+                a.localeCompare(b, 'es')
+              )
+            : maps.allCarreras;
+
+        if (locFilterState.carrera && !availableCarreras.includes(locFilterState.carrera)) {
+          locFilterState.carrera = '';
+        }
+
+        locCarSel.innerHTML = [
+          '<option value="">Todas las carreras</option>',
+          ...availableCarreras.map(
+            (c) => `<option value="${escapeHtml(c)}" ${locFilterState.carrera === c ? 'selected' : ''}>${escapeHtml(c)}</option>`
+          ),
+        ].join('');
+      };
+
+      const refreshLocutoresList = () => {
+        const talentos = getState().data.TALENTOS || [];
+        locListEl.innerHTML = progModRenderLocutoresOptions(talentos, selectedLocutores, locFilterState);
         locListEl.querySelectorAll('input[type="checkbox"]').forEach((chk) => {
           chk.addEventListener('change', () => {
             if (chk.checked) selectedLocutores.add(chk.value);
             else selectedLocutores.delete(chk.value);
+            refreshSelectedChips();
           });
         });
       };
-      bindLocutorCheckboxes();
 
-      locSearchEl.addEventListener('input', () => {
-        locListEl.innerHTML = renderLocutoresCheckboxes(getState().data.TALENTOS, selectedLocutores, locSearchEl.value);
-        bindLocutorCheckboxes();
+      refreshSelectedChips();
+      refreshLocutoresSelects();
+      refreshLocutoresList();
+
+      locToggleBtn?.addEventListener('click', () => {
+        locFilterState.open = !locFilterState.open;
+        locToggleBtn.classList.toggle('is-open', locFilterState.open);
+        locToggleBtn.setAttribute('aria-expanded', locFilterState.open ? 'true' : 'false');
+        locPanelEl.style.display = locFilterState.open ? 'flex' : 'none';
       });
 
-      panel.querySelector('#btn-toggle-inline-tal').addEventListener('click', () => {
-        inlineBox.hidden = !inlineBox.hidden;
+      locSearchIcon?.addEventListener('click', () => locSearchEl?.focus());
+      locSearchEl?.addEventListener('input', (e) => {
+        locFilterState.search = e.target.value;
+        locSearchBox?.classList.toggle('is-open', Boolean(locFilterState.search.trim()));
+        refreshLocutoresList();
       });
-      panel.querySelector('#btn-cancel-inline-tal').addEventListener('click', () => {
-        inlineBox.hidden = true;
-      });
-
-      panel.querySelector('#btn-save-inline-tal').addEventListener('click', async () => {
-        const draftTal = {
-          ID_Talento: generateNextId('TAL', getState().data.TALENTOS, 'ID_Talento'),
-          Nombre_Completo: panel.querySelector('#inl-tal-nombre').value,
-          Tipo_Talento: panel.querySelector('#inl-tal-tipo').value,
-          Telefono: panel.querySelector('#inl-tal-tel').value,
-          Decanato: panel.querySelector('#inl-tal-dec').value,
-          Carrera: panel.querySelector('#inl-tal-car').value,
-          Area_Grado: panel.querySelector('#inl-tal-grado').value,
-          Correo_Electronico: '',
-        };
-        const check = validateTalento(draftTal);
-        if (!check.valid) {
-          errEl.textContent = Object.values(check.errors)[0];
-          errEl.hidden = false;
-          return;
+      locSearchClear?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        locFilterState.search = '';
+        if (locSearchEl) {
+          locSearchEl.value = '';
+          locSearchEl.blur();
         }
-        try {
-          const saved = await saveRecord('TALENTOS', { ...check.sanitized, ID_Talento: draftTal.ID_Talento });
-          const finalTal = saved?.ID_Talento ? saved : { ...check.sanitized, ID_Talento: draftTal.ID_Talento };
-          dispatch({ type: 'UPSERT_RECORD', entity: 'TALENTOS', record: finalTal, idField: 'ID_Talento' });
-          selectedLocutores.add(finalTal.ID_Talento);
-          locListEl.innerHTML = renderLocutoresCheckboxes(getState().data.TALENTOS, selectedLocutores, locSearchEl.value);
-          bindLocutorCheckboxes();
-          inlineBox.hidden = true;
-          errEl.hidden = true;
-          showToast({ message: `Talento "${finalTal.Nombre_Completo}" agregado.`, type: 'success' });
-        } catch (err) {
-          errEl.textContent = err.message;
-          errEl.hidden = false;
+        locSearchBox?.classList.remove('is-open');
+        refreshLocutoresList();
+      });
+
+      locFilterToggle?.addEventListener('click', () => {
+        locFilterState.filtersOpen = !locFilterState.filtersOpen;
+        if (!locFilterState.filtersOpen) {
+          locFilterState.decanato = '';
+          locFilterState.carrera = '';
+          refreshLocutoresSelects();
+          refreshLocutoresList();
         }
+        locFilterToggle.classList.toggle('is-active', locFilterState.filtersOpen);
+        locFiltersDrawer.classList.toggle('is-open', locFilterState.filtersOpen);
       });
 
-      panel.querySelector('#prog-cover-file').addEventListener('change', (e) => {
-        const file = e.target.files?.[0];
-        if (!file) return;
-        const reader = new FileReader();
-        reader.onload = () => {
-          pendingCoverFile = { fileName: file.name, mimeType: file.type, dataUrl: reader.result };
-          panel.querySelector('#prog-cover-preview').src = reader.result;
-        };
-        reader.readAsDataURL(file);
+      locDecSel?.addEventListener('change', (e) => {
+        locFilterState.decanato = e.target.value;
+        locFilterState.carrera = '';
+        refreshLocutoresSelects();
+        refreshLocutoresList();
       });
 
-      const refreshDraftHorarios = () => {
-        const tbody = panel.querySelector('#hor-draft-body');
-        tbody.innerHTML = renderScheduleDraftRows(horariosDraft);
-        tbody.querySelectorAll('[data-rm-hor]').forEach((btn) => {
+      locCarSel?.addEventListener('change', (e) => {
+        const chosenCar = e.target.value;
+        locFilterState.carrera = chosenCar;
+        if (chosenCar) {
+          const st = getState();
+          const maps = progModBuildAcademicMaps(st.data.CATALOGO_ACADEMICO, st.data.TALENTOS);
+          const parentDec = maps.decByCarrera.get(normalizeTextKey(chosenCar));
+          if (parentDec) locFilterState.decanato = parentDec;
+        }
+        refreshLocutoresSelects();
+        refreshLocutoresList();
+      });
+
+      panel.querySelector('#btn-open-new-talento')?.addEventListener('click', () => {
+        openTalentoFormModal({
+          stacked: true,
+          onSaved: (newTal) => {
+            if (newTal?.ID_Talento) {
+              selectedLocutores.add(newTal.ID_Talento);
+            }
+            refreshLocutoresSelects();
+            refreshLocutoresList();
+            refreshSelectedChips();
+          },
+        });
+      });
+
+      // Interactive 7-day Horarios grid + 3-select time popover + collision notice
+      const refreshHorariosGrid = () => {
+        horGridEl.innerHTML = progModRenderHorariosDaysGrid(horariosDraft, activePopoverDay);
+
+        const collisions = progModFindHorarioCollisions(
+          horariosDraft,
+          prog?.ID_Programa || '',
+          getState()
+        );
+        if (collisions.length > 0) {
+          const first = collisions[0];
+          const extra = collisions.length > 1 ? ` (+${collisions.length - 1} más)` : '';
+          horCollisionEl.textContent = `Aviso: choque detectado el ${first.dia} a las ${first.hora} con "${first.programa}"${extra}. Puedes guardar igual si corresponde.`;
+          horCollisionEl.hidden = false;
+        } else {
+          horCollisionEl.hidden = true;
+        }
+
+        horGridEl.querySelectorAll('[data-add-day-hor]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            activePopoverDay = btn.dataset.addDayHor;
+            refreshHorariosGrid();
+          });
+        });
+
+        horGridEl.querySelectorAll('[data-rm-hor]').forEach((btn) => {
           btn.addEventListener('click', () => {
             const removed = horariosDraft.splice(Number(btn.dataset.rmHor), 1)[0];
             if (removed?.ID_Horario) removedHorarioIds.push(removed.ID_Horario);
-            refreshDraftHorarios();
+            refreshHorariosGrid();
+          });
+        });
+
+        horGridEl.querySelectorAll('[data-tp-cancel]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            activePopoverDay = '';
+            refreshHorariosGrid();
+          });
+        });
+
+        horGridEl.querySelectorAll('[data-tp-ok]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const dia = btn.dataset.tpOk;
+            const pop = horGridEl.querySelector(`[data-time-popover="${dia}"]`);
+            if (!pop) return;
+            const h = pop.querySelector('[data-tp-hour]').value;
+            const m = pop.querySelector('[data-tp-min]').value;
+            const ampm = pop.querySelector('[data-tp-ampm]').value;
+            const horaNorm = normalizeTime12h(`${h}:${m} ${ampm}`);
+            if (!horaNorm) return;
+
+            const isDuplicate = horariosDraft.some(
+              (item) =>
+                normalizeTextKey(item.Dia_Semana) === normalizeTextKey(dia) &&
+                normalizeTime12h(item.Hora_Emision) === horaNorm
+            );
+            if (isDuplicate) {
+              progModShowErrorPopup(`Ya existe el horario ${horaNorm} el día ${dia}.`);
+              return;
+            }
+
+            horariosDraft.push({ Dia_Semana: dia, Hora_Emision: horaNorm });
+            activePopoverDay = '';
+            refreshHorariosGrid();
           });
         });
       };
-      refreshDraftHorarios();
+      refreshHorariosGrid();
 
-      panel.querySelector('#btn-add-hor-draft').addEventListener('click', () => {
-        const dia = panel.querySelector('#new-hor-dia').value;
-        const horaRaw = panel.querySelector('#new-hor-hora').value;
-        const check = validateHorario(
-          { ID_Programa: prog?.ID_Programa || 'TEMP', Dia_Semana: dia, Hora_Emision: horaRaw },
-          getState().data.HORARIOS
-        );
-        if (check.errors.Hora_Emision) {
-          errEl.textContent = check.errors.Hora_Emision;
-          errEl.hidden = false;
-          return;
+      // Portada Programa dropzone
+      const refreshCoverDropzone = () => {
+        coverDropzone.innerHTML = progModRenderCoverPreviewHtml(prog, pendingCoverFile, coverCleared);
+        attachCoverFallbackListeners(coverDropzone);
+        coverDropzone.querySelector('#prog-cover-clear')?.addEventListener('click', (e) => {
+          e.stopPropagation();
+          pendingCoverFile = null;
+          coverCleared = true;
+          if (coverFileInput) coverFileInput.value = '';
+          refreshCoverDropzone();
+        });
+      };
+      refreshCoverDropzone();
+
+      const handleCoverFile = (file) => {
+        if (!file || !file.type?.startsWith('image/')) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          pendingCoverFile = { fileName: file.name, mimeType: file.type, dataUrl: reader.result };
+          coverCleared = false;
+          refreshCoverDropzone();
+        };
+        reader.readAsDataURL(file);
+      };
+
+      coverDropzone?.addEventListener('click', (e) => {
+        if (e.target.closest('#prog-cover-clear')) return;
+        coverFileInput?.click();
+      });
+      coverDropzone?.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          coverFileInput?.click();
         }
-        if (check.collision) {
-          showToast({ message: `Aviso: choque detectado el ${dia} a las ${check.normalizedHora}.`, type: 'warning' });
-        }
-        horariosDraft.push({ Dia_Semana: dia, Hora_Emision: normalizeTime12h(horaRaw) });
-        panel.querySelector('#new-hor-hora').value = '';
-        errEl.hidden = true;
-        refreshDraftHorarios();
+      });
+      coverDropzone?.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        coverDropzone.classList.add('is-dragover');
+      });
+      coverDropzone?.addEventListener('dragleave', () => {
+        coverDropzone.classList.remove('is-dragover');
+      });
+      coverDropzone?.addEventListener('drop', (e) => {
+        e.preventDefault();
+        coverDropzone.classList.remove('is-dragover');
+        const file = e.dataTransfer?.files?.[0];
+        if (file) handleCoverFile(file);
+      });
+      coverFileInput?.addEventListener('change', (e) => {
+        const file = e.target.files?.[0];
+        if (file) handleCoverFile(file);
       });
 
       panel.querySelector('[data-modal-close]')?.addEventListener('click', close);
 
       form.addEventListener('submit', async (event) => {
         event.preventDefault();
-        errEl.hidden = true;
         const saveBtn = panel.querySelector('#btn-save-programa');
         const tipoVal = tipoSel.value;
         const isSpecial = isSpecialProgramType(tipoVal);
         const isRotativo = isRotativoProgramType(tipoVal);
-        const rawCoverUrl = panel.querySelector('#prog-cover-url').value.trim();
+        const showVigencia = isRotativo || isSpecial;
+        const rawCoverUrl = coverCleared ? '' : String(prog?.Imagen_Portada || '').trim();
 
-        const fechaInicio = isRotativo
-          ? panel.querySelector('#prog-rot-f-inicio').value
-          : isSpecial
-            ? panel.querySelector('#prog-f-inicio').value
-            : '';
-        const fechaLimite = isRotativo
-          ? panel.querySelector('#prog-rot-f-limite').value
-          : isSpecial
-            ? panel.querySelector('#prog-f-limite').value
-            : '';
+        const fechaInicio = showVigencia ? panel.querySelector('#prog-rot-f-inicio').value : '';
+        const fechaLimite = showVigencia ? panel.querySelector('#prog-rot-f-limite').value : '';
 
-        if (isRotativo && fechaInicio && fechaLimite && fechaLimite < fechaInicio) {
-          errEl.textContent = 'La fecha límite no puede ser anterior a la fecha de inicio.';
-          errEl.hidden = false;
+        if (showVigencia && fechaInicio && fechaLimite && fechaLimite < fechaInicio) {
+          progModShowErrorPopup('La fecha límite no puede ser anterior a la fecha de inicio.');
           return;
         }
 
         const draft = {
           ID_Programa: prog?.ID_Programa || '',
           Nombre_Programa: panel.querySelector('#prog-nombre').value.trim(),
-          Descripcion: panel.querySelector('#prog-desc').value.trim(),
+          Descripcion: descEl.value.trim(),
           Locutores: joinEnumList(Array.from(selectedLocutores)),
           Estatus: selectedStatus,
           Imagen_Portada: rawCoverUrl,
-          Observaciones_Motivo: panel.querySelector('#prog-obs').value.trim(),
+          Observaciones_Motivo: obsEl.value.trim(),
           Tipo_Programa: tipoVal,
           Categoria: String(panel.querySelector('#prog-categoria').value || '').trim(),
           Fecha_Inicio: fechaInicio,
@@ -611,8 +767,7 @@ function openProgramaFormModal(prog = null, onCompleted) {
           getCategoriasProgramaList(getState())
         );
         if (!check.valid) {
-          errEl.textContent = Object.values(check.errors)[0];
-          errEl.hidden = false;
+          progModShowErrorPopup(Object.values(check.errors)[0]);
           return;
         }
 
@@ -623,9 +778,9 @@ function openProgramaFormModal(prog = null, onCompleted) {
           }
 
           let resolvedPreviewUrl =
-            rawCoverUrl === prog?.Imagen_Portada ? prog?.Imagen_Portada_Url || '' : '';
+            !coverCleared && rawCoverUrl === prog?.Imagen_Portada ? prog?.Imagen_Portada_Url || '' : '';
           let resolvedFileId =
-            rawCoverUrl === prog?.Imagen_Portada ? prog?.Imagen_Portada_FileId || '' : '';
+            !coverCleared && rawCoverUrl === prog?.Imagen_Portada ? prog?.Imagen_Portada_FileId || '' : '';
 
           if (pendingCoverFile) {
             const uploaded = await uploadCover({
@@ -639,15 +794,19 @@ function openProgramaFormModal(prog = null, onCompleted) {
             }
             if (uploaded?.url) resolvedPreviewUrl = uploaded.url;
             if (uploaded?.fileId) resolvedFileId = uploaded.fileId;
-          } else if (/^(https?:\/\/|data:image\/)/i.test(rawCoverUrl)) {
+          } else if (!coverCleared && /^(https?:\/\/|data:image\/)/i.test(rawCoverUrl)) {
             resolvedPreviewUrl = rawCoverUrl;
           }
 
           const savedProg = await saveRecord('PROGRAMAS', draft);
           const finalProg = {
             ...(savedProg?.ID_Programa ? savedProg : draft),
-            ...(resolvedPreviewUrl ? { Imagen_Portada_Url: resolvedPreviewUrl } : {}),
-            ...(resolvedFileId ? { Imagen_Portada_FileId: resolvedFileId } : {}),
+            ...(coverCleared && !pendingCoverFile
+              ? { Imagen_Portada_Url: '', Imagen_Portada_FileId: '' }
+              : {
+                  ...(resolvedPreviewUrl ? { Imagen_Portada_Url: resolvedPreviewUrl } : {}),
+                  ...(resolvedFileId ? { Imagen_Portada_FileId: resolvedFileId } : {}),
+                }),
           };
           dispatch({ type: 'UPSERT_RECORD', entity: 'PROGRAMAS', record: finalProg, idField: 'ID_Programa' });
 
@@ -675,8 +834,7 @@ function openProgramaFormModal(prog = null, onCompleted) {
           close();
           onCompleted(finalProg.ID_Programa);
         } catch (err) {
-          errEl.textContent = err.message || 'No se pudo guardar el programa.';
-          errEl.hidden = false;
+          progModShowErrorPopup(err.message || 'No se pudo guardar el programa.');
           saveBtn.disabled = false;
         }
       });
