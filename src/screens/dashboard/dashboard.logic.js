@@ -13,27 +13,36 @@ import {
   timeToMinutes,
 } from '../../core/formatters.js';
 import { navigate } from '../../core/router.js';
-import { generateWeeklyPdfReport } from '../../components/pdf-report/pdf-report.service.js';
 import { renderDashboardView } from './dashboard.view.js';
 
 const DASH_UI_STATE = {
   donutMode: 'estatus',
+  participationMode: 'estudiante',
 };
 
 const DASH_ESTATUS_COLORS = {
-  'Al aire': 'var(--color-status-aire)',
-  'En proceso': 'var(--color-status-proceso)',
-  Pendientes: 'var(--color-status-pendiente)',
-  'Salió del aire': 'var(--color-status-fuera)',
+  'Al aire': '#0E4891',
+  'En proceso': '#FD8710',
+  Pendientes: '#FEBA6F',
+  'Salió del aire': '#E53935',
 };
 
 const DASH_CATEGORY_COLORS = [
-  'var(--color-brand-primary)',
-  'var(--color-brand-accent)',
-  'var(--color-info)',
-  'var(--color-status-aire)',
-  'var(--color-status-proceso)',
-  'var(--color-status-fuera)',
+  '#0E4891',
+  '#FD8710',
+  '#175BB0',
+  '#FEBA6F',
+  '#0D9488',
+  '#7C3AED',
+  '#16A34A',
+];
+
+const DASH_DECANATO_FALLBACK_COLORS = [
+  '#1B62B8',
+  '#FD8710',
+  '#0284C7',
+  '#9333EA',
+  '#059669',
 ];
 
 function dashIsOnAir(prog) {
@@ -233,83 +242,6 @@ function dashCountWeekOnAirCollisions(onAirProgramas, tiposPrograma) {
   return collisions;
 }
 
-function dashBuildTodaySchedule(onAirProgramas, tiposPrograma) {
-  const now = new Date();
-  const todayIso = dashToIsoDate(now);
-  const todayName = getTodayDayName();
-  const nowMinutes = now.getHours() * 60 + now.getMinutes();
-
-  const blocks = [];
-  for (const prog of onAirProgramas) {
-    const meta = getProgramVisualMeta(prog, tiposPrograma);
-    const locutorText =
-      (prog.locutores || []).map((l) => l.Nombre_Completo).filter(Boolean).join(', ') ||
-      'Sin locutor asignado';
-    const slots = dashProjectProgramHorariosForDate(prog, todayIso, todayName, tiposPrograma);
-
-    for (const h of slots) {
-      const normHora = normalizeTime12h(h.Hora_Emision);
-      const startMin = timeToMinutes(normHora);
-      if (startMin === null) continue;
-      const isLiveNow = nowMinutes >= startMin && nowMinutes < startMin + 60;
-      blocks.push({
-        ID_Programa: prog.ID_Programa,
-        programaNombre: prog.Nombre_Programa || prog.ID_Programa,
-        Hora_Emision: normHora,
-        startMin,
-        locutorText,
-        tipo: meta.tipo,
-        color: meta.color,
-        isLiveNow,
-        isNextUp: false,
-      });
-    }
-  }
-
-  blocks.sort((a, b) => a.startMin - b.startMin || a.programaNombre.localeCompare(b.programaNombre));
-
-  const nextIdx = blocks.findIndex((b) => !b.isLiveNow && b.startMin > nowMinutes);
-  if (nextIdx >= 0) {
-    blocks[nextIdx].isNextUp = true;
-  }
-
-  return { todayName, todayBlocks: blocks };
-}
-
-function dashBuildCareerStats(programas, talentos) {
-  const careerMap = new Map();
-  const ensure = (carrera) => {
-    if (!careerMap.has(carrera)) {
-      careerMap.set(carrera, { carrera, talentos: 0, programIds: new Set() });
-    }
-    return careerMap.get(carrera);
-  };
-
-  talentos.forEach((t) => {
-    const key = (t.Carrera || '').trim() || t.Tipo_Talento || 'Sin especificar';
-    ensure(key).talentos += 1;
-  });
-
-  programas.forEach((p) => {
-    const seenCareers = new Set();
-    (p.locutores || []).forEach((loc) => {
-      const key = (loc.Carrera || '').trim() || loc.Tipo_Talento || 'Sin especificar';
-      if (!seenCareers.has(key)) {
-        seenCareers.add(key);
-        ensure(key).programIds.add(p.ID_Programa);
-      }
-    });
-  });
-
-  return Array.from(careerMap.values())
-    .map((entry) => ({
-      carrera: entry.carrera,
-      talentos: entry.talentos,
-      programas: entry.programIds.size,
-    }))
-    .sort((a, b) => b.talentos - a.talentos || b.programas - a.programas);
-}
-
 function dashBuildDonutViewModel(programas, mode, tiposPrograma, categoriasPrograma) {
   if (mode === 'categoria') {
     const catCounts = new Map();
@@ -353,21 +285,96 @@ function dashBuildDonutViewModel(programas, mode, tiposPrograma, categoriasProgr
   const items = ESTATUS_PROGRAMA.map((label) => ({
     label,
     count: programas.filter((p) => p.Estatus === label).length,
-    color: DASH_ESTATUS_COLORS[label] || 'var(--color-brand-primary)',
+    color: DASH_ESTATUS_COLORS[label] || '#0E4891',
   }));
   return { mode: 'estatus', items };
 }
 
-function dashBuildTypeBreakdown(programas, tiposPrograma) {
-  const counts = new Map();
-  programas.forEach((p) => {
-    const meta = getProgramVisualMeta(p, tiposPrograma);
-    const tipo = meta.tipo || 'Sin definir';
-    const prev = counts.get(tipo) || { tipo, count: 0, color: meta.color };
-    prev.count += 1;
-    counts.set(tipo, prev);
-  });
-  return Array.from(counts.values()).sort((a, b) => b.count - a.count);
+function dashGetDecanatoColor(decanatoName, fallbackIdx = 0) {
+  const key = normalizeTextKey(decanatoName);
+  if (!key || key === 'sin especificar') return '#94A3B8';
+  if (key.includes('ingenieria')) return '#0E4891';
+  if (key.includes('derecho') || key.includes('juridica') || key.includes('politica')) return '#D9383A';
+  if (
+    key.includes('comunicacion') ||
+    key.includes('humanidades') ||
+    key.includes('arte') ||
+    key.includes('educacion')
+  ) {
+    return '#EAB308';
+  }
+  if (key.includes('idioma')) return '#7C3AED';
+  if (
+    key.includes('economica') ||
+    key.includes('social') ||
+    key.includes('administracion') ||
+    key.includes('contaduria')
+  ) {
+    return '#16A34A';
+  }
+  if (key.includes('psicologia') || key.includes('salud')) return '#0D9488';
+
+  let hash = 0;
+  for (let i = 0; i < key.length; i += 1) {
+    hash = (hash * 31 + key.charCodeAt(i)) >>> 0;
+  }
+  return DASH_DECANATO_FALLBACK_COLORS[(hash + fallbackIdx) % DASH_DECANATO_FALLBACK_COLORS.length];
+}
+
+function dashBuildParticipationViewModel(programas, talentos, mode) {
+  if (mode === 'invitado') {
+    const invitados = talentos.filter(
+      (t) => normalizeTextKey(t?.Tipo_Talento) === 'invitado'
+    );
+    const invIds = new Set(invitados.map((t) => t.ID_Talento));
+    const progsWithInv = programas.filter((p) =>
+      (p.locutorIds || []).some((id) => invIds.has(id))
+    );
+    const alAireProgsWithInv = progsWithInv.filter(dashIsOnAir);
+
+    return {
+      mode: 'invitado',
+      bars: [],
+      invitados: {
+        totalTalentos: invitados.length,
+        totalProgramas: progsWithInv.length,
+        alAireProgramas: alAireProgsWithInv.length,
+      },
+    };
+  }
+
+  const targetNorm = mode === 'profesor' ? 'profesor' : 'estudiante';
+  const filteredTalentos = talentos.filter(
+    (t) => normalizeTextKey(t?.Tipo_Talento) === targetNorm
+  );
+
+  const byDecanato = new Map();
+  for (const t of filteredTalentos) {
+    const label = String(t?.Decanato || '').trim() || 'Sin especificar';
+    if (!byDecanato.has(label)) {
+      byDecanato.set(label, { label, count: 0, progIds: new Set() });
+    }
+    const entry = byDecanato.get(label);
+    entry.count += 1;
+    for (const p of t.programasAsignados || []) {
+      if (p?.ID_Programa) entry.progIds.add(p.ID_Programa);
+    }
+  }
+
+  const bars = Array.from(byDecanato.values())
+    .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label, 'es'))
+    .map((entry, idx) => ({
+      label: entry.label,
+      count: entry.count,
+      programasCount: entry.progIds.size,
+      color: dashGetDecanatoColor(entry.label, idx),
+    }));
+
+  return {
+    mode: targetNorm,
+    bars,
+    invitados: { totalTalentos: 0, totalProgramas: 0, alAireProgramas: 0 },
+  };
 }
 
 function dashBuildAlertsViewModel(
@@ -431,19 +438,6 @@ function dashBuildAlertsViewModel(
   };
 }
 
-function dashBuildTalentosBreakdown(talentos) {
-  let est = 0;
-  let prof = 0;
-  let inv = 0;
-  for (const t of talentos) {
-    const tipo = normalizeTextKey(t?.Tipo_Talento);
-    if (tipo === 'estudiante') est += 1;
-    else if (tipo === 'profesor') prof += 1;
-    else if (tipo === 'invitado') inv += 1;
-  }
-  return `${est} Est. · ${prof} Prof. · ${inv} Inv.`;
-}
-
 function dashBuildViewModel(state) {
   const data = state?.data || {};
   const programas = selectProgramasEnriquecidos(state);
@@ -460,12 +454,6 @@ function dashBuildViewModel(state) {
   );
   const weekCollisions = dashCountWeekOnAirCollisions(onAirProgramas, tiposPrograma);
   const redesSummary = dashComputeRedesSummary(programas, controlRedes);
-  const byCareer = dashBuildCareerStats(programas, talentos);
-  const typeBreakdown = dashBuildTypeBreakdown(programas, tiposPrograma);
-  const tipoSummary = typeBreakdown
-    .slice(0, 2)
-    .map((t) => `${t.count} ${t.tipo}`)
-    .join(' · ');
 
   return {
     alerts: dashBuildAlertsViewModel(
@@ -476,35 +464,25 @@ function dashBuildViewModel(state) {
       tiposPrograma,
       categoriasPrograma
     ),
-    stats: {
-      totalProgramas: programas.length,
-      totalTalentos: talentos.length,
-      byCareer,
-    },
     donut: dashBuildDonutViewModel(
       programas,
       DASH_UI_STATE.donutMode,
       tiposPrograma,
       categoriasPrograma
     ),
+    participation: dashBuildParticipationViewModel(
+      programas,
+      talentos,
+      DASH_UI_STATE.participationMode
+    ),
     kpis: {
       alAire: onAirProgramas.length,
-      totalProgramas: programas.length,
-      totalTalentos: talentos.length,
-      talentosBreakdown: dashBuildTalentosBreakdown(talentos),
       emisionesSemanales,
-      enProcesoPendientes: programas.filter(
-        (p) => p.Estatus === 'En proceso' || p.Estatus === 'Pendientes'
-      ).length,
-      tipoSummary,
+      totalTalentos: talentos.length,
       redesCompletos: redesSummary.completos,
-      redesPorPublicar: redesSummary.porPublicarTotal,
+      totalProgramas: programas.length,
     },
-    breakdown: {
-      careers: byCareer,
-      types: typeBreakdown,
-    },
-    scheduleSummary: dashBuildTodaySchedule(onAirProgramas, tiposPrograma),
+    todayDayUpper: getTodayDayName().toUpperCase(),
   };
 }
 
@@ -522,9 +500,10 @@ export function mountDashboardScreen(container) {
       return;
     }
 
-    const pdfBtn = event.target.closest('[data-dash-action="generate-pdf"]');
-    if (pdfBtn) {
-      generateWeeklyPdfReport();
+    const partBtn = event.target.closest('[data-dash-part-mode]');
+    if (partBtn) {
+      DASH_UI_STATE.participationMode = partBtn.dataset.dashPartMode || 'estudiante';
+      render();
       return;
     }
 
