@@ -2150,6 +2150,325 @@ body.is-sidebar-expanded .topbar-title-pill,
   color: var(--color-text-secondary);
 }
 
+/* --- Vista de Detalle del Programa (UI-2.2B) --- */
+.prog-det-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 24px;
+}
+
+.prog-det-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.prog-det-circle-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 100px;
+  border: none;
+  background-color: #0E4891;
+  color: #FFFFFF;
+  cursor: pointer;
+  box-shadow: 0 4px 0 #093268, 0 6px 14px rgba(14, 72, 145, 0.16);
+  transition: transform 90ms ease, box-shadow 90ms ease, background-color 150ms ease;
+}
+
+.prog-det-circle-btn:hover {
+  background-color: #175BB0;
+}
+
+.prog-det-circle-btn:active {
+  transform: translateY(3px);
+  box-shadow: 0 1px 0 #093268;
+}
+
+.prog-det-circle-btn--danger {
+  background-color: #D62F32;
+  box-shadow: 0 4px 0 #991B1B, 0 6px 14px rgba(185, 28, 28, 0.16);
+}
+
+.prog-det-circle-btn--danger:hover {
+  background-color: #EF4444;
+}
+
+.prog-det-circle-btn--danger:active {
+  transform: translateY(3px);
+  box-shadow: 0 1px 0 #991B1B;
+}
+
+.prog-det-circle-btn .material-icons {
+  font-size: 22px;
+  color: #FFFFFF;
+}
+
+.prog-det-hero {
+  display: grid;
+  grid-template-columns: minmax(240px, 340px) minmax(0, 1fr);
+  gap: 36px;
+  align-items: start;
+}
+
+.prog-det-cover img {
+  width: 100%;
+  height: auto;
+  display: block;
+  border-radius: 22px;
+  box-shadow: 0 12px 30px rgba(14, 72, 145, 0.14);
+}
+
+.prog-det-info {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.prog-det-pills {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.prog-det-pills .prog-status-pill {
+  position: static;
+  box-shadow: 0 3px 8px rgba(15, 23, 42, 0.14);
+}
+
+.prog-det-title {
+  margin: 14px 0 12px;
+  font-family: Arial, Helvetica, sans-serif;
+  font-weight: 700;
+  font-size: clamp(28px, 3.2vw, 42px);
+  line-height: 1.15;
+  color: #0F1E36;
+}
+
+.prog-det-desc {
+  margin: 0;
+  font-family: Arial, Helvetica, sans-serif;
+  font-weight: 400;
+  font-size: 15.5px;
+  line-height: 1.55;
+  color: #4D6280;
+  white-space: pre-line;
+}
+
+.prog-det-locutores-label {
+  margin: 24px 0 12px;
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #FD8710;
+}
+
+.prog-det-locutores-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.prog-det-locutor-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 20px;
+  border-radius: 100px;
+  border: none;
+  background-color: #0E4891;
+  color: #FFFFFF;
+  text-align: left;
+  cursor: pointer;
+  box-shadow: 0 4px 0 #093268, 0 6px 14px rgba(14, 72, 145, 0.16);
+  transition: transform 90ms ease, box-shadow 90ms ease, background-color 150ms ease;
+}
+
+.prog-det-locutor-pill:hover {
+  background-color: #175BB0;
+}
+
+.prog-det-locutor-pill:active {
+  transform: translateY(3px);
+  box-shadow: 0 1px 0 #093268;
+}
+
+.prog-det-locutor-pill.is-empty {
+  cursor: default;
+  box-shadow: 0 4px 0 #093268;
+}
+
+.prog-det-locutor-pill.is-empty:hover,
+.prog-det-locutor-pill.is-empty:active {
+  background-color: #0E4891;
+  transform: none;
+  box-shadow: 0 4px 0 #093268;
+}
+
+.prog-det-locutor-pill .material-icons {
+  font-size: 22px;
+  color: #FFFFFF;
+  flex-shrink: 0;
+}
+
+.prog-det-locutor-text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.25;
+}
+
+.prog-det-locutor-name {
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #FFFFFF;
+}
+
+.prog-det-locutor-type {
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 12px;
+  font-weight: 700;
+  color: #FD8710;
+}
+
+.prog-det-schedule-banner {
+  width: 100%;
+  padding: 14px 20px;
+  border-radius: 14px;
+  background-color: #0E4891;
+  color: #FFFFFF;
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  text-align: center;
+  margin: 34px 0 26px;
+  box-shadow: 0 6px 16px rgba(14, 72, 145, 0.16);
+}
+
+.prog-det-days-grid {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  grid-auto-rows: 1fr;
+  gap: 18px;
+  max-width: 1040px;
+  margin: 0 auto;
+}
+
+.prog-det-day-card {
+  grid-column: span 2;
+  border-radius: 22px;
+  padding: 16px 14px 18px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  box-shadow: 0 8px 20px rgba(14, 72, 145, 0.14);
+}
+
+.prog-det-day-card--has-hours {
+  background-color: #FD8710;
+}
+
+.prog-det-day-card--empty {
+  background-color: #0E4891;
+}
+
+.prog-det-day-card[data-day-index="4"] {
+  grid-column: 2 / span 2;
+}
+
+.prog-det-day-card[data-day-index="5"] {
+  grid-column: 4 / span 2;
+}
+
+.prog-det-day-card[data-day-index="6"] {
+  grid-column: 6 / span 2;
+}
+
+.prog-det-day-title {
+  margin: 0;
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #FFFFFF;
+  text-align: center;
+}
+
+.prog-det-hours-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+}
+
+.prog-det-hour-pill {
+  width: 100%;
+  border-radius: 100px;
+  background-color: #FFFFFF;
+  color: #0E4891;
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 14px;
+  font-weight: 700;
+  text-transform: uppercase;
+  text-align: center;
+  padding: 10px 14px;
+  box-shadow: 0 3px 8px rgba(9, 50, 104, 0.16);
+}
+
+.prog-det-empty-pill {
+  width: 100%;
+  border-radius: 100px;
+  background-color: #175BB0;
+  color: #FFFFFF;
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  text-align: center;
+  padding: 10px 14px;
+  margin: auto 0;
+  box-shadow: 0 3px 8px rgba(5, 22, 48, 0.18);
+}
+
+@media (max-width: 900px) {
+  .prog-det-days-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .prog-det-day-card,
+  .prog-det-day-card[data-day-index="4"],
+  .prog-det-day-card[data-day-index="5"],
+  .prog-det-day-card[data-day-index="6"] {
+    grid-column: auto;
+  }
+}
+
+@media (max-width: 820px) {
+  .prog-det-hero {
+    grid-template-columns: 1fr;
+    gap: 24px;
+  }
+  .prog-det-cover {
+    max-width: 340px;
+    margin: 0 auto;
+  }
+}
+
+@media (max-width: 540px) {
+  .prog-det-days-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
 .locutor-check-item {
   display: flex;
   align-items: center;
@@ -7822,108 +8141,127 @@ function renderProgramasGridView(
     </div>
   `;
 }
-function renderProgramaDetailView(container, prog, totalCount, tiposPrograma = []) {
-  const visualMeta = getProgramVisualMeta(prog, tiposPrograma);
-  const locutores = Array.isArray(prog.locutores) ? prog.locutores : [];
-  const horarios = [...(Array.isArray(prog.horarios) ? prog.horarios : [])].sort((a, b) => {
-    const dayA = PROGRAMAS_DAY_ORDER_MAP.get(normalizeTextKey(a.Dia_Semana)) ?? 99;
-    const dayB = PROGRAMAS_DAY_ORDER_MAP.get(normalizeTextKey(b.Dia_Semana)) ?? 99;
-    if (dayA !== dayB) return dayA - dayB;
-    return (
-      (timeToMinutes(a.Hora_Emision) ?? Number.MAX_SAFE_INTEGER) -
-      (timeToMinutes(b.Hora_Emision) ?? Number.MAX_SAFE_INTEGER)
-    );
-  });
 
+function progDetGroupHorariosByDay(horarios = []) {
+  const byDay = new Map(DIAS_SEMANA.map((d) => [normalizeTextKey(d), []]));
+  const seenPerDay = new Map(DIAS_SEMANA.map((d) => [normalizeTextKey(d), new Set()]));
+
+  for (const h of horarios || []) {
+    const dayKey = normalizeTextKey(h?.Dia_Semana);
+    if (!byDay.has(dayKey)) continue;
+    const normHora = normalizeTime12h(h?.Hora_Emision);
+    const mins = timeToMinutes(normHora);
+    if (!normHora || mins === null) continue;
+    const upperHora = normHora.toUpperCase();
+    const seen = seenPerDay.get(dayKey);
+    if (seen.has(upperHora)) continue;
+    seen.add(upperHora);
+    byDay.get(dayKey).push({ hora: upperHora, mins });
+  }
+
+  for (const list of byDay.values()) {
+    list.sort((a, b) => a.mins - b.mins);
+  }
+
+  return byDay;
+}
+function renderProgramaDetailView(
+  container,
+  prog,
+  totalCount,
+  tiposPrograma = [],
+  categoriasPrograma = []
+) {
+  const statusMeta = progGetStatusPillMeta(prog.Estatus);
+  const tipoMeta = getProgramVisualMeta(prog, tiposPrograma);
+  const tipoColor =
+    tipoMeta.color && tipoMeta.color !== '#64748B' ? tipoMeta.color : '#E6B941';
+  const tipoLabel = tipoMeta.tipo || 'PROGRAMA';
+  const validCat = getValidCategoriaName(prog, categoriasPrograma);
+  const catLabel = validCat || 'SIN CATEGORÍA';
+  const catBg = validCat ? '#0E4891' : '#64748B';
+
+  const locutores = Array.isArray(prog.locutores) ? prog.locutores : [];
   const locutoresHtml = locutores.length
     ? locutores
         .map(
           (l) => `
-          <button type="button" class="locutor-chip" data-goto-talento="${escapeHtml(l.ID_Talento)}">
-            <span>${escapeHtml(l.Nombre_Completo)}</span>
-            ${l.Tipo_Talento ? `<span class="form-hint">(${escapeHtml(l.Tipo_Talento)})</span>` : ''}
+          <button type="button" class="prog-det-locutor-pill" data-goto-talento="${escapeHtml(l.ID_Talento)}">
+            <span class="material-icons" aria-hidden="true">record_voice_over</span>
+            <span class="prog-det-locutor-text">
+              <span class="prog-det-locutor-name">${escapeHtml(l.Nombre_Completo)}</span>
+              ${l.Tipo_Talento ? `<span class="prog-det-locutor-type">${escapeHtml(l.Tipo_Talento)}</span>` : ''}
+            </span>
           </button>
         `
         )
         .join('')
-    : '<p class="form-hint">Sin locutores asignados.</p>';
+    : `
+        <div class="prog-det-locutor-pill is-empty">
+          <span class="material-icons" aria-hidden="true">record_voice_over</span>
+          <span class="prog-det-locutor-text">
+            <span class="prog-det-locutor-name">SIN LOCUTORES ASIGNADOS</span>
+          </span>
+        </div>
+      `;
 
-  const horariosRows = horarios.length
-    ? horarios
-        .map(
-          (h) => `
-          <tr>
-            <td>${escapeHtml(h.ID_Horario)}</td>
-            <td>${escapeHtml(h.Dia_Semana)}</td>
-            <td>${escapeHtml(h.Hora_Emision)}</td>
-          </tr>
-        `
-        )
-        .join('')
-    : '<tr><td colspan="3" class="form-hint">Sin horarios asignados.</td></tr>';
+  const byDay = progDetGroupHorariosByDay(prog.horarios);
+  const daysCardsHtml = DIAS_SEMANA.map((dia, idx) => {
+    const slots = byDay.get(normalizeTextKey(dia)) || [];
+    const hasHours = slots.length > 0;
+    const bodyHtml = hasHours
+      ? `<div class="prog-det-hours-list">${slots
+          .map((s) => `<div class="prog-det-hour-pill">${escapeHtml(s.hora)}</div>`)
+          .join('')}</div>`
+      : '<div class="prog-det-empty-pill">SIN HORAS ASIGNADAS</div>';
 
-  const showSpecialDates =
-    visualMeta.esEspecial || prog.Categoria === 'Programación Especial';
+    return `
+      <article class="prog-det-day-card ${hasHours ? 'prog-det-day-card--has-hours' : 'prog-det-day-card--empty'}" data-day-index="${idx}">
+        <h3 class="prog-det-day-title">${escapeHtml(dia.toUpperCase())}</h3>
+        ${bodyHtml}
+      </article>
+    `;
+  }).join('');
 
   container.innerHTML = `
-    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:var(--space-3); margin-bottom:var(--space-4);">
-      <button type="button" class="btn btn-secondary btn-sm" id="btn-back-grid">← Volver al catálogo</button>
-      <div style="display:flex; gap:var(--space-2); flex-wrap:wrap;">
-        <button type="button" class="btn btn-secondary btn-sm" id="btn-prog-prev" ${totalCount < 2 ? 'disabled' : ''}>&lt;</button>
-        <button type="button" class="btn btn-secondary btn-sm" id="btn-prog-next" ${totalCount < 2 ? 'disabled' : ''}>&gt;</button>
-        <button type="button" class="btn btn-secondary btn-sm" data-edit-prog="${escapeHtml(prog.ID_Programa)}">Editar</button>
-        <button type="button" class="btn btn-danger btn-sm" data-del-prog="${escapeHtml(prog.ID_Programa)}">Eliminar</button>
+    <div class="prog-det-topbar">
+      <button type="button" class="prog-det-circle-btn" id="btn-back-grid" title="Volver al catálogo" aria-label="Volver al catálogo">
+        <span class="material-icons" aria-hidden="true">chevron_left</span>
+      </button>
+      <div class="prog-det-actions">
+        <button type="button" class="prog-det-circle-btn" data-edit-prog="${escapeHtml(prog.ID_Programa)}" title="Editar programa" aria-label="Editar programa">
+          <span class="material-icons" aria-hidden="true">edit</span>
+        </button>
+        <button type="button" class="prog-det-circle-btn prog-det-circle-btn--danger" data-del-prog="${escapeHtml(prog.ID_Programa)}" title="Eliminar programa" aria-label="Eliminar programa">
+          <span class="material-icons" aria-hidden="true">delete</span>
+        </button>
       </div>
     </div>
 
-    <section class="card form-grid">
-      <div class="programa-detail-hero">
-        <div class="programa-detail-cover">
-          <img ${buildCoverImgAttrs(prog)} alt="Portada de ${escapeHtml(prog.Nombre_Programa)}" />
-        </div>
-        <div class="form-grid" style="gap:var(--space-3);">
-          <div class="programa-chips">
-            <span class="badge ${getStatusBadgeClass(prog.Estatus)}"><span class="badge-dot"></span>${escapeHtml(prog.Estatus)}</span>
-            ${renderTipoChip(prog, tiposPrograma)}
-            <span class="form-hint">${escapeHtml(prog.ID_Programa)}</span>
-          </div>
-          <h2 style="font-size:var(--text-2xl);">${escapeHtml(prog.Nombre_Programa)}</h2>
-          <p style="font-size:var(--text-sm); color:var(--color-text-secondary);">${escapeHtml(prog.Descripcion || 'Sin descripción.')}</p>
-          ${
-            prog.Observaciones_Motivo
-              ? `<p class="form-hint"><strong>Observaciones / Motivo:</strong> ${escapeHtml(prog.Observaciones_Motivo)}</p>`
-              : ''
-          }
-          ${
-            showSpecialDates
-              ? `<p class="form-hint"><strong>Vigencia Especial:</strong> ${formatDateShort(prog.Fecha_Inicio)} → ${formatDateShort(prog.Fecha_Limite)}</p>`
-              : ''
-          }
-          ${
-            (() => {
-              const rotVigencia = formatRotativoVigencia(prog, tiposPrograma, true);
-              return rotVigencia
-                ? `<p class="form-hint"><strong>Vigencia Rotativa:</strong> ${escapeHtml(rotVigencia)}</p>`
-                : '';
-            })()
-          }
-        </div>
+    <section class="prog-det-hero">
+      <div class="prog-det-cover">
+        <img ${buildCoverImgAttrs(prog)} alt="Portada de ${escapeHtml(prog.Nombre_Programa)}" />
       </div>
+      <div class="prog-det-info">
+        <div class="prog-det-pills">
+          <span class="prog-status-pill" style="background-color:${escapeHtml(statusMeta.bg)};">
+            <span class="prog-status-dot" style="background-color:${escapeHtml(statusMeta.dot)};"></span>
+            <span>${escapeHtml(statusMeta.label)}</span>
+          </span>
+          <span class="prog-meta-pill" style="background-color:${escapeHtml(tipoColor)};">${escapeHtml(tipoLabel)}</span>
+          <span class="prog-meta-pill" style="background-color:${escapeHtml(catBg)};">${escapeHtml(catLabel)}</span>
+        </div>
+        <h2 class="prog-det-title">${escapeHtml(prog.Nombre_Programa)}</h2>
+        <p class="prog-det-desc">${escapeHtml(prog.Descripcion || 'Sin descripción registrada.')}</p>
+        <h3 class="prog-det-locutores-label">PERFILES DE LOCUTORES</h3>
+        <div class="prog-det-locutores-grid">${locutoresHtml}</div>
+      </div>
+    </section>
 
-      <div>
-        <h3 style="font-size:var(--text-sm); font-weight:700; margin-bottom:var(--space-2);">Perfiles de Locutores</h3>
-        <div class="programa-chips">${locutoresHtml}</div>
-      </div>
+    <div class="prog-det-schedule-banner">HORARIO DE PROGRAMACIÓN</div>
 
-      <div>
-        <h3 style="font-size:var(--text-sm); font-weight:700; margin-bottom:var(--space-2);">Definir Horario</h3>
-        <div class="table-wrap">
-          <table class="table">
-            <thead><tr><th>ID</th><th>Día</th><th>Hora</th></tr></thead>
-            <tbody>${horariosRows}</tbody>
-          </table>
-        </div>
-      </div>
+    <section class="prog-det-days-grid" aria-label="Horario semanal del programa">
+      ${daysCardsHtml}
     </section>
   `;
 }
@@ -8660,7 +8998,7 @@ function mountProgramasScreen(container, state, options = {}) {
     };
 
     if (activeProg) {
-      renderProgramaDetailView(container, activeProg, all.length, tiposPrograma);
+      renderProgramaDetailView(container, activeProg, all.length, tiposPrograma, categoriasPrograma);
       attachCoverFallbackListeners(container);
       bindActionListeners(container);
       container.querySelector('#btn-back-grid')?.addEventListener('click', () => {

@@ -751,7 +751,7 @@ export function mountProgramasScreen(container, state, options = {}) {
     };
 
     if (activeProg) {
-      renderProgramaDetailView(container, activeProg, all.length, tiposPrograma);
+      renderProgramaDetailView(container, activeProg, all.length, tiposPrograma, categoriasPrograma);
       attachCoverFallbackListeners(container);
       bindActionListeners(container);
       container.querySelector('#btn-back-grid')?.addEventListener('click', () => {
