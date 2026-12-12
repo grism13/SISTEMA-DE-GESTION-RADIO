@@ -23,7 +23,7 @@ function renderTopbar(state) {
 
   topbar.innerHTML = `
     <div class="topbar-title-group">
-      <h1 class="topbar-title">${escapeHtml(routeTitle)}</h1>
+      <h1 class="topbar-title-pill">${escapeHtml(routeTitle)}</h1>
     </div>
   `;
 }

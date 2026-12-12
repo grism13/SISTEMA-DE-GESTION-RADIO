@@ -169,19 +169,9 @@
 }
 
 .segmented-btn {
-  padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-md);
+  padding: 7px 14px;
   font-size: var(--text-xs);
-  font-weight: 600;
   text-align: center;
-  background-color: var(--color-bg-surface);
-}
-
-.segmented-btn.is-selected {
-  border-color: var(--color-brand-primary);
-  background-color: var(--color-brand-soft);
-  color: var(--color-brand-primary);
 }
 
 .locutores-picker {

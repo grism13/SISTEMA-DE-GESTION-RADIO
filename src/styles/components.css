@@ -51,11 +51,12 @@
 .btn-primary {
   background-color: var(--brand-orange);
   color: var(--brand-white);
+  border: none;
   box-shadow: 0 4px 0 var(--brand-orange-dark), 0 6px 14px rgba(14, 72, 145, 0.14);
 }
 
 .btn-primary:hover:not(:disabled) {
-  background-color: #ff9429;
+  background-color: #E67608;
 }
 
 .btn-primary:active:not(:disabled) {
@@ -63,18 +64,37 @@
   box-shadow: 0 1px 0 var(--brand-orange-dark), 0 2px 6px rgba(14, 72, 145, 0.12);
 }
 
-/* Botón Seleccionable (Azul 3D -> Naranja 3D cuando activo) */
-.btn-selectable {
+/* Botón Seleccionable / Tabs / Filtros (Azul sólido -> Naranja sólido cuando activo) */
+.btn-selectable,
+.tab-btn,
+.segmented-btn,
+.dash-mode-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border-radius: 100px;
+  font-family: Arial, Helvetica, sans-serif;
+  font-weight: 700;
+  border: none;
+  cursor: pointer;
   background-color: var(--brand-blue);
   color: var(--brand-white);
   box-shadow: 0 4px 0 var(--brand-blue-dark), 0 6px 14px rgba(14, 72, 145, 0.12);
+  transition: transform 90ms ease, box-shadow 90ms ease, background-color 160ms ease;
 }
 
-.btn-selectable:hover:not(:disabled) {
+.btn-selectable:hover:not(:disabled),
+.tab-btn:hover:not(:disabled),
+.segmented-btn:hover:not(:disabled),
+.dash-mode-btn:hover:not(:disabled) {
   background-color: var(--brand-blue-mid);
 }
 
-.btn-selectable:active:not(:disabled) {
+.btn-selectable:active:not(:disabled),
+.tab-btn:active:not(:disabled),
+.segmented-btn:active:not(:disabled),
+.dash-mode-btn:active:not(:disabled) {
   transform: translateY(3px);
   box-shadow: 0 1px 0 var(--brand-blue-dark), 0 2px 6px rgba(14, 72, 145, 0.1);
 }
@@ -82,7 +102,19 @@
 .btn-selectable.is-selected,
 .btn-selectable.is-active,
 .btn-selectable.active,
-.btn-selectable[aria-pressed="true"] {
+.btn-selectable[aria-pressed="true"],
+.tab-btn.is-selected,
+.tab-btn.is-active,
+.tab-btn.active,
+.tab-btn[aria-pressed="true"],
+.segmented-btn.is-selected,
+.segmented-btn.is-active,
+.segmented-btn.active,
+.segmented-btn[aria-pressed="true"],
+.dash-mode-btn.is-selected,
+.dash-mode-btn.is-active,
+.dash-mode-btn.active,
+.dash-mode-btn[aria-pressed="true"] {
   background-color: var(--brand-orange);
   color: var(--brand-white);
   box-shadow: 0 4px 0 var(--brand-orange-dark), 0 6px 14px rgba(14, 72, 145, 0.14);
@@ -91,43 +123,73 @@
 .btn-selectable.is-selected:hover:not(:disabled),
 .btn-selectable.is-active:hover:not(:disabled),
 .btn-selectable.active:hover:not(:disabled),
-.btn-selectable[aria-pressed="true"]:hover:not(:disabled) {
-  background-color: #ff9429;
+.btn-selectable[aria-pressed="true"]:hover:not(:disabled),
+.tab-btn.is-selected:hover:not(:disabled),
+.tab-btn.is-active:hover:not(:disabled),
+.tab-btn.active:hover:not(:disabled),
+.segmented-btn.is-selected:hover:not(:disabled),
+.segmented-btn.is-active:hover:not(:disabled),
+.dash-mode-btn.is-active:hover:not(:disabled) {
+  background-color: #E67608;
 }
 
 .btn-selectable.is-selected:active:not(:disabled),
 .btn-selectable.is-active:active:not(:disabled),
 .btn-selectable.active:active:not(:disabled),
-.btn-selectable[aria-pressed="true"]:active:not(:disabled) {
+.btn-selectable[aria-pressed="true"]:active:not(:disabled),
+.segmented-btn.is-selected:active:not(:disabled),
+.dash-mode-btn.is-active:active:not(:disabled) {
   transform: translateY(3px);
   box-shadow: 0 1px 0 var(--brand-orange-dark), 0 2px 6px rgba(14, 72, 145, 0.12);
 }
 
-/* Botón Secundario / Neutro (Blanco con borde Azul 3D sutil) */
+/* Botón Secundario / Neutro (Azul medio sólido 3D, texto blanco) */
 .btn-secondary,
-.btn-ghost {
-  background-color: var(--brand-white);
-  color: var(--brand-blue);
-  border-color: var(--brand-blue);
-  box-shadow: 0 3px 0 #C7D7EC;
+.btn-outline,
+.btn-light {
+  background-color: #175BB0;
+  color: var(--brand-white);
+  border: none;
+  box-shadow: 0 4px 0 var(--brand-blue-dark), 0 6px 14px rgba(14, 72, 145, 0.12);
 }
 
 .btn-secondary:hover:not(:disabled),
-.btn-ghost:hover:not(:disabled) {
-  background-color: var(--surface-subtle);
-  color: var(--brand-blue-dark);
+.btn-outline:hover:not(:disabled),
+.btn-light:hover:not(:disabled) {
+  background-color: #1F6AD0;
+  color: var(--brand-white);
 }
 
 .btn-secondary:active:not(:disabled),
-.btn-ghost:active:not(:disabled) {
-  transform: translateY(2px);
-  box-shadow: 0 1px 0 #C7D7EC;
+.btn-outline:active:not(:disabled),
+.btn-light:active:not(:disabled) {
+  transform: translateY(3px);
+  box-shadow: 0 1px 0 var(--brand-blue-dark), 0 2px 6px rgba(14, 72, 145, 0.1);
 }
 
-/* Botón Peligro (Rojo 3D) */
+/* Botón Terciario / Ghost (Azul claro sólido 3D, texto blanco) */
+.btn-ghost {
+  background-color: #2B6FC2;
+  color: var(--brand-white);
+  border: none;
+  box-shadow: 0 3px 0 var(--brand-blue-dark);
+}
+
+.btn-ghost:hover:not(:disabled) {
+  background-color: #357ED8;
+  color: var(--brand-white);
+}
+
+.btn-ghost:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 var(--brand-blue-dark);
+}
+
+/* Botón Peligro (Rojo sólido 3D) */
 .btn-danger {
   background-color: #DC2626;
   color: var(--brand-white);
+  border: none;
   box-shadow: 0 4px 0 #991B1B, 0 6px 14px rgba(185, 28, 28, 0.14);
 }
 

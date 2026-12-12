@@ -9,20 +9,24 @@
   flex-direction: column;
   min-width: 0;
   min-height: 100vh;
+  padding-top: 74px;
 }
 
 .topbar {
-  position: sticky;
+  position: fixed;
   top: 0;
-  z-index: var(--z-topbar);
+  left: 0;
+  right: 0;
+  z-index: 50;
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-start;
   gap: var(--space-4);
-  height: var(--topbar-height);
-  padding: 0 var(--space-6);
-  background-color: var(--surface-card);
-  border-bottom: 1px solid var(--border-subtle);
+  height: 74px;
+  padding: 0 var(--space-6) 0 calc(82px + 20px);
+  background-color: #0E4891;
+  border-bottom: none;
+  box-shadow: 0 4px 14px rgba(9, 50, 104, 0.22);
 }
 
 .topbar-title-group {
@@ -32,14 +36,37 @@
   min-width: 0;
 }
 
-.topbar-title {
+.topbar-title-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  min-width: 170px;
+  padding: 10px 30px;
+  border-radius: 100px;
+  background-color: #FD8710;
+  color: #FFFFFF;
   font-family: Arial, Helvetica, sans-serif;
-  font-size: var(--text-xl);
+  font-size: 16px;
   font-weight: 700;
-  color: var(--brand-blue);
+  line-height: 1.2;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  text-align: center;
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  box-shadow: 0 4px 12px rgba(9, 50, 104, 0.26);
+  opacity: 1;
+  transform: translateX(0) scale(1);
+  transition: opacity 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 280ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+body.is-sidebar-expanded .topbar-title-pill,
+.app-shell:has(.sidebar:hover) .topbar-title-pill,
+.app-shell:has(.sidebar:focus-within) .topbar-title-pill {
+  opacity: 0;
+  transform: translateX(-18px) scale(0.95);
+  pointer-events: none;
 }
 
 .topbar-meta {
@@ -68,6 +95,20 @@
 
   .topbar {
     padding: 0 var(--space-4);
+  }
+
+  .topbar-title-pill {
+    min-width: 140px;
+    padding: 8px 20px;
+    font-size: 14px;
+  }
+
+  body.is-sidebar-expanded .topbar-title-pill,
+  .app-shell:has(.sidebar:hover) .topbar-title-pill,
+  .app-shell:has(.sidebar:focus-within) .topbar-title-pill {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+    pointer-events: auto;
   }
 
   .screen-container {

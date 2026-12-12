@@ -90,4 +90,17 @@ export function renderSidebar(container, state, handlers) {
     if (btn.dataset.nav) handlers.onNavigate(btn.dataset.nav);
     else if (btn.dataset.action === 'sync') handlers.onSync();
   };
+
+  if (container.dataset.navSyncBound !== '1') {
+    container.dataset.navSyncBound = '1';
+    const setExpanded = (expanded) => {
+      document.body.classList.toggle('is-sidebar-expanded', Boolean(expanded));
+    };
+    container.addEventListener('mouseenter', () => setExpanded(true));
+    container.addEventListener('mouseleave', () => setExpanded(false));
+    container.addEventListener('focusin', () => setExpanded(true));
+    container.addEventListener('focusout', (e) => {
+      if (!container.contains(e.relatedTarget)) setExpanded(false);
+    });
+  }
 }
