@@ -2015,6 +2015,290 @@ body.is-sidebar-expanded .topbar-title-pill,
   }
 }
 
+/* ==========================================================================
+   MODAL CREAR / EDITAR TALENTO (UI-2.3B)
+   ========================================================================== */
+
+#modal-root .modal-panel.tal-mod-panel {
+  border-radius: 24px;
+  background-color: #FFFFFF;
+  border: none;
+  box-shadow: 0 20px 44px rgba(9, 50, 104, 0.22);
+}
+
+#modal-root .modal-panel.tal-mod-panel .modal-header {
+  padding: 20px 24px 16px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+#modal-root .modal-panel.tal-mod-panel .modal-title {
+  font-family: Arial, Helvetica, sans-serif;
+  font-weight: 700;
+  font-size: 20px;
+  color: #0F1E36;
+}
+
+#modal-root .modal-panel.tal-mod-panel .modal-close {
+  color: #64748B;
+  font-size: 18px;
+}
+
+#modal-root .modal-panel.tal-mod-panel .modal-close:hover {
+  color: #0E4891;
+}
+
+#modal-root .modal-panel.tal-mod-panel .modal-body {
+  padding: 20px 24px 24px;
+}
+
+#modal-root .modal-panel.tal-mod-panel .modal-footer {
+  padding: 16px 24px 20px;
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+  background-color: #F8FAFC;
+  border-top: 1px solid var(--border-subtle);
+  border-bottom-left-radius: 24px;
+  border-bottom-right-radius: 24px;
+}
+
+.tal-mod-form {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.tal-mod-row-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+  align-items: end;
+}
+
+.tal-mod-field-label {
+  display: block;
+  margin-bottom: 6px;
+  padding-left: 8px;
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #0E4891;
+}
+
+.tal-mod-pill-input {
+  width: 100%;
+  padding: 11px 18px;
+  border-radius: 100px;
+  border: 1px solid rgba(14, 72, 145, 0.06);
+  background-color: #FFFFFF;
+  color: #0F1E36;
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 14px;
+  font-weight: 400;
+  box-shadow: 0 5px 16px rgba(14, 72, 145, 0.11);
+  transition: box-shadow 160ms ease, border-color 160ms ease;
+}
+
+.tal-mod-pill-input:focus {
+  outline: none;
+  border-color: #0E4891;
+  box-shadow: 0 0 0 3px rgba(14, 72, 145, 0.16), 0 5px 16px rgba(14, 72, 145, 0.13);
+}
+
+.tal-mod-pill-select-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  border-radius: 100px;
+  border: 1px solid rgba(14, 72, 145, 0.06);
+  background-color: #FFFFFF;
+  box-shadow: 0 5px 16px rgba(14, 72, 145, 0.11);
+  padding-left: 16px;
+  transition: box-shadow 160ms ease, border-color 160ms ease;
+}
+
+.tal-mod-pill-select-wrap:focus-within {
+  border-color: #0E4891;
+  box-shadow: 0 0 0 3px rgba(14, 72, 145, 0.16), 0 5px 16px rgba(14, 72, 145, 0.13);
+}
+
+.tal-mod-pill-select {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 100%;
+  border: none;
+  background: transparent;
+  color: #0F1E36;
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 13.5px;
+  font-weight: 400;
+  padding: 11px 38px 11px 2px;
+  cursor: pointer;
+}
+
+.tal-mod-pill-select:focus {
+  outline: none;
+}
+
+.tal-mod-select-arrow {
+  position: absolute;
+  right: 11px;
+  font-size: 20px;
+  color: #0E4891;
+  pointer-events: none;
+}
+
+/* Teléfono con prefijo +58 */
+.tal-mod-phone-pill {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 16px 5px 6px;
+  border-radius: 100px;
+  border: 1px solid rgba(14, 72, 145, 0.06);
+  background-color: #FFFFFF;
+  box-shadow: 0 5px 16px rgba(14, 72, 145, 0.11);
+  transition: box-shadow 160ms ease, border-color 160ms ease;
+}
+
+.tal-mod-phone-pill:focus-within {
+  border-color: #0E4891;
+  box-shadow: 0 0 0 3px rgba(14, 72, 145, 0.16), 0 5px 16px rgba(14, 72, 145, 0.13);
+}
+
+.tal-mod-phone-prefix {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 12px;
+  border-radius: 100px;
+  background-color: #0E4891;
+  color: #FD8710;
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 13px;
+  font-weight: 700;
+  user-select: none;
+  flex-shrink: 0;
+}
+
+.tal-mod-phone-input {
+  width: 100%;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  color: #0F1E36;
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 14px;
+  font-weight: 400;
+  padding: 6px 2px;
+}
+
+.tal-mod-phone-input:focus {
+  outline: none;
+}
+
+/* Botones del pie del modal */
+.tal-mod-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 10px 22px;
+  border-radius: 100px;
+  border: none;
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #FFFFFF;
+  cursor: pointer;
+  transition: transform 90ms ease, box-shadow 90ms ease, filter 150ms ease, opacity 150ms ease;
+}
+
+.tal-mod-btn:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+.tal-mod-btn--cancel {
+  background-color: #0E4891;
+  box-shadow: 0 4px 0 #093268, 0 6px 14px rgba(14, 72, 145, 0.18);
+}
+
+.tal-mod-btn--cancel:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+
+.tal-mod-btn--cancel:active:not(:disabled) {
+  transform: translateY(3px);
+  box-shadow: 0 1px 0 #093268;
+}
+
+.tal-mod-btn--submit {
+  background-color: #FD8710;
+  box-shadow: 0 4px 0 #C86506, 0 6px 14px rgba(200, 101, 6, 0.22);
+}
+
+.tal-mod-btn--submit:hover:not(:disabled) {
+  filter: brightness(1.06);
+}
+
+.tal-mod-btn--submit:active:not(:disabled) {
+  transform: translateY(3px);
+  box-shadow: 0 1px 0 #C86506;
+}
+
+/* Pop-up flotante de errores */
+.tal-mod-error-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 10050;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(9, 50, 104, 0.35);
+  backdrop-filter: blur(2px);
+  cursor: pointer;
+}
+
+.tal-mod-error-card {
+  max-width: 420px;
+  width: 100%;
+  background: #FFFFFF;
+  border-radius: 20px;
+  padding: 24px 26px;
+  box-shadow: 0 18px 40px rgba(9, 50, 104, 0.28);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 10px;
+}
+
+.tal-mod-error-card .material-icons {
+  font-size: 42px;
+  color: #D62F32;
+}
+
+.tal-mod-error-msg {
+  margin: 0;
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 15px;
+  font-weight: 700;
+  color: #0F1E36;
+}
+
+.tal-mod-error-hint {
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 12px;
+  color: #64748B;
+}
+
+@media (max-width: 680px) {
+  .tal-mod-row-2 {
+    grid-template-columns: 1fr;
+  }
+}
+
 
 /* ./src/screens/programas/programas.css */
 .programas-toolbar {
@@ -8396,21 +8680,87 @@ function mountDashboardScreen(container) {
 
 
 
-function getUniqueDecanatos(catalogo, currentVal) {
-  const set = new Set(catalogo.map((c) => String(c.Decanato || '').trim()).filter(Boolean));
-  if (currentVal) set.add(currentVal);
-  return Array.from(set).sort();
+function talModCleanLocalPhoneDigits(rawValue) {
+  let digits = String(rawValue || '').replace(/\D/g, '');
+  if (digits.startsWith('0058') && digits.length > 4) {
+    digits = digits.slice(4);
+  } else if (digits.startsWith('58') && digits.length > 10) {
+    digits = digits.slice(2);
+  }
+  digits = digits.replace(/^0+/, '');
+  return digits.slice(0, 10);
 }
 
-function getCarrerasForDecanato(catalogo, decanato, currentVal) {
-  const set = new Set(
-    catalogo
-      .filter((c) => String(c.Decanato || '').trim() === String(decanato || '').trim())
-      .map((c) => String(c.Carrera || '').trim())
-      .filter(Boolean)
-  );
-  if (currentVal && decanato) set.add(currentVal);
-  return Array.from(set).sort();
+function talModFormatLocalPhone(rawValue) {
+  const digits = talModCleanLocalPhoneDigits(rawValue);
+  if (!digits) return '';
+  if (digits.length <= 3) return digits;
+  return `${digits.slice(0, 3)}-${digits.slice(3)}`;
+}
+
+function talModShowErrorPopup(message) {
+  const existing = document.getElementById('tal-mod-error-overlay');
+  if (existing) existing.remove();
+
+  const overlay = document.createElement('div');
+  overlay.id = 'tal-mod-error-overlay';
+  overlay.className = 'tal-mod-error-overlay';
+  overlay.setAttribute('role', 'alertdialog');
+  overlay.setAttribute('aria-modal', 'true');
+  overlay.innerHTML = `
+    <div class="tal-mod-error-card">
+      <span class="material-icons" aria-hidden="true">error_outline</span>
+      <p class="tal-mod-error-msg">${escapeHtml(message || 'Verifica los datos ingresados.')}</p>
+      <span class="tal-mod-error-hint">Toca en cualquier lugar para cerrar</span>
+    </div>
+  `;
+
+  const closePopup = () => {
+    overlay.remove();
+    document.removeEventListener('keydown', onEsc, true);
+  };
+  const onEsc = (e) => {
+    if (e.key === 'Escape') {
+      e.stopImmediatePropagation();
+      closePopup();
+    }
+  };
+
+  overlay.addEventListener('click', closePopup);
+  document.addEventListener('keydown', onEsc, true);
+  document.body.appendChild(overlay);
+}
+
+function talModBuildAcademicMaps(catalogo = [], initialDec = '', initialCar = '') {
+  const decSet = new Set();
+  const allCarrerasSet = new Set();
+  const carrerasByDec = new Map();
+  const decByCarrera = new Map();
+
+  const addPair = (rawDec, rawCar) => {
+    const dec = String(rawDec || '').trim();
+    const car = String(rawCar || '').trim();
+    if (dec) {
+      decSet.add(dec);
+      if (!carrerasByDec.has(dec)) carrerasByDec.set(dec, new Set());
+    }
+    if (car) {
+      allCarrerasSet.add(car);
+    }
+    if (dec && car) {
+      carrerasByDec.get(dec).add(car);
+      if (!decByCarrera.has(normalizeTextKey(car))) {
+        decByCarrera.set(normalizeTextKey(car), dec);
+      }
+    }
+  };
+
+  catalogo.forEach((c) => addPair(c.Decanato, c.Carrera));
+  addPair(initialDec, initialCar);
+
+  const decanatos = Array.from(decSet).sort((a, b) => a.localeCompare(b, 'es'));
+  const allCarreras = Array.from(allCarrerasSet).sort((a, b) => a.localeCompare(b, 'es'));
+  return { decanatos, allCarreras, carrerasByDec, decByCarrera };
 }
 
 function renderOptions(items, selected, placeholder) {
@@ -8426,91 +8776,171 @@ function openTalentoFormModal({ talento = null, onSaved, stacked = false } = {})
   const catalogo = state.data.CATALOGO_ACADEMICO || [];
   const isEdit = Boolean(talento?.ID_Talento);
   const initialTipo = talento?.Tipo_Talento || 'Estudiante';
-  const initialDecanato = talento?.Decanato || '';
-  const initialCarrera = talento?.Carrera || '';
-  const decanatos = getUniqueDecanatos(catalogo, initialDecanato);
-  const carreras = getCarrerasForDecanato(catalogo, initialDecanato, initialCarrera);
+  const initialDecanato = String(talento?.Decanato || '').trim();
+  const initialCarrera = String(talento?.Carrera || '').trim();
+  const initialLocalPhone = talModFormatLocalPhone(talento?.Telefono || '');
+
+  const acadMaps = talModBuildAcademicMaps(catalogo, initialDecanato, initialCarrera);
+  const initialCarreras = initialDecanato
+    ? Array.from(acadMaps.carrerasByDec.get(initialDecanato) || []).sort((a, b) => a.localeCompare(b, 'es'))
+    : acadMaps.allCarreras;
 
   const bodyHtml = `
-    <form id="talento-crud-form" class="form-grid" novalidate>
-      <div class="form-field">
-        <label class="form-label" for="tal-nombre">Nombre Completo *</label>
-        <input id="tal-nombre" class="input" type="text" required value="${escapeHtml(talento?.Nombre_Completo || '')}" />
+    <form id="talento-crud-form" class="tal-mod-form" novalidate>
+      <div>
+        <label class="tal-mod-field-label" for="tal-nombre">Nombre Completo *</label>
+        <input
+          id="tal-nombre"
+          class="tal-mod-pill-input"
+          type="text"
+          required
+          placeholder="Nombre y apellido..."
+          value="${escapeHtml(talento?.Nombre_Completo || '')}"
+        />
       </div>
 
-      <div class="form-grid" style="grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));">
-        <div class="form-field">
-          <label class="form-label" for="tal-tipo">Tipo de Talento *</label>
-          <select id="tal-tipo" class="select">
-            ${TIPOS_TALENTO.map((t) => `<option value="${t}" ${t === initialTipo ? 'selected' : ''}>${t}</option>`).join('')}
-          </select>
+      <div class="tal-mod-row-2">
+        <div>
+          <label class="tal-mod-field-label" for="tal-tipo">Tipo de Talento *</label>
+          <div class="tal-mod-pill-select-wrap">
+            <select id="tal-tipo" class="tal-mod-pill-select">
+              ${TIPOS_TALENTO.map((t) => `<option value="${escapeHtml(t)}" ${t === initialTipo ? 'selected' : ''}>${escapeHtml(t)}</option>`).join('')}
+            </select>
+            <span class="material-icons tal-mod-select-arrow" aria-hidden="true">expand_circle_down</span>
+          </div>
         </div>
-        <div class="form-field">
-          <label class="form-label" for="tal-telefono">Teléfono (+58) *</label>
-          <input id="tal-telefono" class="input" type="tel" placeholder="+58 412-1234567" value="${escapeHtml(talento?.Telefono || '')}" />
+
+        <div>
+          <label class="tal-mod-field-label" for="tal-telefono">Teléfono</label>
+          <div class="tal-mod-phone-pill">
+            <span class="tal-mod-phone-prefix" aria-hidden="true">+58</span>
+            <input
+              id="tal-telefono"
+              class="tal-mod-phone-input"
+              type="tel"
+              inputmode="numeric"
+              placeholder="412-1234567"
+              autocomplete="tel-national"
+              value="${escapeHtml(initialLocalPhone)}"
+            />
+          </div>
         </div>
       </div>
 
-      <div class="form-field">
-        <label class="form-label" for="tal-correo">Correo Electrónico</label>
-        <input id="tal-correo" class="input" type="email" placeholder="nombre@unimar.edu.ve" value="${escapeHtml(talento?.Correo_Electronico || '')}" />
+      <div>
+        <label class="tal-mod-field-label" for="tal-correo">Correo Electrónico</label>
+        <input
+          id="tal-correo"
+          class="tal-mod-pill-input"
+          type="email"
+          placeholder="nombre@unimar.edu.ve"
+          value="${escapeHtml(talento?.Correo_Electronico || '')}"
+        />
       </div>
 
-      <div id="tal-acad-block" class="form-grid" style="grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));">
-        <div class="form-field">
-          <label class="form-label" for="tal-decanato">Decanato *</label>
-          <select id="tal-decanato" class="select">
-            ${renderOptions(decanatos, initialDecanato, 'Selecciona decanato...')}
-          </select>
+      <div id="tal-acad-block" class="tal-mod-row-2">
+        <div>
+          <label class="tal-mod-field-label" for="tal-decanato">Decanato *</label>
+          <div class="tal-mod-pill-select-wrap">
+            <select id="tal-decanato" class="tal-mod-pill-select">
+              ${renderOptions(acadMaps.decanatos, initialDecanato, 'Selecciona decanato...')}
+            </select>
+            <span class="material-icons tal-mod-select-arrow" aria-hidden="true">expand_circle_down</span>
+          </div>
         </div>
-        <div class="form-field">
-          <label class="form-label" for="tal-carrera">Carrera *</label>
-          <select id="tal-carrera" class="select">
-            ${renderOptions(carreras, initialCarrera, 'Selecciona carrera...')}
-          </select>
+
+        <div>
+          <label class="tal-mod-field-label" for="tal-carrera">Carrera *</label>
+          <div class="tal-mod-pill-select-wrap">
+            <select id="tal-carrera" class="tal-mod-pill-select">
+              ${renderOptions(initialCarreras, initialCarrera, 'Selecciona carrera...')}
+            </select>
+            <span class="material-icons tal-mod-select-arrow" aria-hidden="true">expand_circle_down</span>
+          </div>
         </div>
       </div>
 
-      <div id="tal-grado-block" class="form-field">
-        <label class="form-label" for="tal-area-grado">Área / Grado Académico *</label>
-        <input id="tal-area-grado" class="input" type="text" placeholder="Ej. Magíster en Comunicación" value="${escapeHtml(talento?.Area_Grado || '')}" />
+      <div id="tal-grado-block">
+        <label class="tal-mod-field-label" for="tal-area-grado">Área / Grado Académico *</label>
+        <input
+          id="tal-area-grado"
+          class="tal-mod-pill-input"
+          type="text"
+          placeholder="Ej. Magíster en Comunicación"
+          value="${escapeHtml(talento?.Area_Grado || '')}"
+        />
       </div>
-
-      <p id="tal-form-error" class="form-error" role="alert" hidden></p>
     </form>
   `;
 
   const footerHtml = `
-    <button type="button" class="btn btn-secondary" data-modal-close>Cancelar</button>
-    <button type="submit" form="talento-crud-form" class="btn btn-primary" id="btn-save-talento">
+    <button type="button" class="tal-mod-btn tal-mod-btn--cancel" data-modal-close>Cancelar</button>
+    <button type="submit" form="talento-crud-form" class="tal-mod-btn tal-mod-btn--submit" id="btn-save-talento">
       ${isEdit ? 'Guardar Cambios' : 'Registrar Talento'}
     </button>
   `;
 
   openModal({
-    title: isEdit ? `Editar Talento (${talento.ID_Talento})` : 'Nuevo Talento',
+    title: isEdit ? 'Editar Talento' : 'Nuevo Talento',
     stacked,
     bodyHtml,
     footerHtml,
     onMount: (panel, close) => {
+      panel.classList.add('tal-mod-panel');
+
       const form = panel.querySelector('#talento-crud-form');
       const tipoSel = panel.querySelector('#tal-tipo');
+      const telInput = panel.querySelector('#tal-telefono');
       const decSel = panel.querySelector('#tal-decanato');
       const carSel = panel.querySelector('#tal-carrera');
       const acadBlock = panel.querySelector('#tal-acad-block');
       const gradoBlock = panel.querySelector('#tal-grado-block');
-      const errEl = panel.querySelector('#tal-form-error');
       const saveBtn = panel.querySelector('#btn-save-talento');
 
       const syncConditionalFields = () => {
         const tipo = tipoSel.value;
         acadBlock.style.display = tipo === 'Invitado' ? 'none' : 'grid';
-        gradoBlock.style.display = tipo === 'Profesor' ? 'flex' : 'none';
+        gradoBlock.style.display = tipo === 'Profesor' ? 'block' : 'none';
+      };
+
+      const refreshCarrerasForDecanato = (selectedCar = '') => {
+        const dec = decSel.value;
+        const list = dec
+          ? Array.from(acadMaps.carrerasByDec.get(dec) || []).sort((a, b) => a.localeCompare(b, 'es'))
+          : acadMaps.allCarreras;
+        carSel.innerHTML = renderOptions(list, selectedCar, 'Selecciona carrera...');
       };
 
       decSel.addEventListener('change', () => {
-        const nextCarreras = getCarrerasForDecanato(catalogo, decSel.value, '');
-        carSel.innerHTML = renderOptions(nextCarreras, '', 'Selecciona carrera...');
+        refreshCarrerasForDecanato('');
+      });
+
+      carSel.addEventListener('change', () => {
+        const chosenCar = carSel.value;
+        if (chosenCar) {
+          const parentDec = acadMaps.decByCarrera.get(normalizeTextKey(chosenCar));
+          if (parentDec && decSel.value !== parentDec) {
+            decSel.value = parentDec;
+            refreshCarrerasForDecanato(chosenCar);
+          }
+        }
+      });
+
+      telInput.addEventListener('paste', (e) => {
+        const pasted = e.clipboardData?.getData('text');
+        if (typeof pasted !== 'string') return;
+        e.preventDefault();
+        const start = telInput.selectionStart ?? telInput.value.length;
+        const end = telInput.selectionEnd ?? telInput.value.length;
+        const combined = telInput.value.slice(0, start) + pasted + telInput.value.slice(end);
+        telInput.value = talModFormatLocalPhone(combined);
+      });
+
+      telInput.addEventListener('input', () => {
+        const formatted = talModFormatLocalPhone(telInput.value);
+        if (telInput.value !== formatted) {
+          telInput.value = formatted;
+        }
       });
 
       tipoSel.addEventListener('change', syncConditionalFields);
@@ -8519,7 +8949,19 @@ function openTalentoFormModal({ talento = null, onSaved, stacked = false } = {})
 
       form.addEventListener('submit', async (event) => {
         event.preventDefault();
-        errEl.hidden = true;
+
+        const localPhoneDigits = talModCleanLocalPhoneDigits(telInput.value);
+        if (localPhoneDigits.length > 0 && localPhoneDigits.length !== 10) {
+          talModShowErrorPopup(
+            'El número de teléfono debe tener 10 dígitos después del +58 (ejemplo: 412-1234567).'
+          );
+          return;
+        }
+
+        const formattedPhone =
+          localPhoneDigits.length === 10
+            ? `+58 ${localPhoneDigits.slice(0, 3)}-${localPhoneDigits.slice(3)}`
+            : '';
 
         const draft = {
           ID_Talento: talento?.ID_Talento || '',
@@ -8529,17 +8971,24 @@ function openTalentoFormModal({ talento = null, onSaved, stacked = false } = {})
           Carrera: carSel.value,
           Area_Grado: panel.querySelector('#tal-area-grado').value,
           Correo_Electronico: panel.querySelector('#tal-correo').value,
-          Telefono: panel.querySelector('#tal-telefono').value,
+          Telefono: formattedPhone,
         };
 
         const check = validateTalento(draft);
-        if (!check.valid) {
-          errEl.textContent = Object.values(check.errors)[0];
-          errEl.hidden = false;
+        const errors = { ...check.errors };
+        if (!localPhoneDigits) {
+          delete errors.Telefono;
+        }
+
+        if (Object.keys(errors).length > 0) {
+          talModShowErrorPopup(Object.values(errors)[0]);
           return;
         }
 
-        const record = { ...check.sanitized };
+        const record = {
+          ...check.sanitized,
+          Telefono: formattedPhone,
+        };
         if (!record.ID_Talento) {
           record.ID_Talento = generateNextId('TAL', getState().data.TALENTOS, 'ID_Talento');
         }
@@ -8548,13 +8997,20 @@ function openTalentoFormModal({ talento = null, onSaved, stacked = false } = {})
         try {
           const saved = await saveRecord('TALENTOS', record);
           const finalRecord = saved?.ID_Talento ? saved : record;
-          dispatch({ type: 'UPSERT_RECORD', entity: 'TALENTOS', record: finalRecord, idField: 'ID_Talento' });
-          showToast({ message: isEdit ? 'Talento actualizado.' : 'Talento registrado.', type: 'success' });
+          dispatch({
+            type: 'UPSERT_RECORD',
+            entity: 'TALENTOS',
+            record: finalRecord,
+            idField: 'ID_Talento',
+          });
+          showToast({
+            message: isEdit ? 'Talento actualizado.' : 'Talento registrado.',
+            type: 'success',
+          });
           close();
           if (typeof onSaved === 'function') onSaved(finalRecord);
         } catch (err) {
-          errEl.textContent = err.message || 'No se pudo guardar el talento.';
-          errEl.hidden = false;
+          talModShowErrorPopup(err.message || 'No se pudo guardar el talento.');
           saveBtn.disabled = false;
         }
       });
