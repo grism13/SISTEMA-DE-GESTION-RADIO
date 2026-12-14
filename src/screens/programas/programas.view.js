@@ -99,7 +99,7 @@ function progGetStatusPillMeta(estatus) {
   };
 }
 
-function renderProgramaCard(prog, tiposPrograma = [], categoriasPrograma = []) {
+export function renderProgramaCard(prog, tiposPrograma = [], categoriasPrograma = []) {
   const locutores = Array.isArray(prog.locutores) ? prog.locutores : [];
   const locutoresText = locutores.length
     ? locutores.map((l) => l.Nombre_Completo).filter(Boolean).join(', ')

@@ -1379,190 +1379,616 @@ body.is-sidebar-expanded .topbar-title-pill,
 /* ./src/screens/talentos/talentos.css */
 .talentos-layout {
   display: grid;
-  grid-template-columns: minmax(17rem, 22rem) minmax(0, 1fr);
-  gap: var(--space-5);
+  grid-template-columns: minmax(300px, 345px) minmax(0, 1fr);
+  gap: 28px;
   align-items: start;
 }
 
-.talentos-master {
+/* --- Columna Izquierda: Directorio de Talentos --- */
+.tal-master-card {
+  background-color: #FFFFFF;
+  border-radius: 24px;
+  box-shadow: 0 10px 28px rgba(14, 72, 145, 0.12);
+  padding: 18px;
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
-  max-height: calc(100vh - 8rem);
+  gap: 14px;
+  max-height: calc(100vh - 120px);
 }
 
-.talentos-list-scroll {
+.tal-master-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 40px;
+}
+
+.tal-master-title {
+  margin: 0;
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: #26344B;
+  white-space: nowrap;
+  overflow: hidden;
+  transition: opacity 180ms ease, max-width 220ms ease;
+  max-width: 150px;
+}
+
+.tal-master-header.is-search-open .tal-master-title,
+.tal-master-header.is-filters-open .tal-master-title {
+  opacity: 0;
+  max-width: 0;
+  pointer-events: none;
+}
+
+.tal-master-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  justify-content: flex-end;
+  min-width: 0;
+}
+
+/* Lupa expandible dentro del header del directorio */
+.tal-search-box {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  width: 38px;
+  height: 38px;
+  padding: 0 8px;
+  border-radius: 100px;
+  background-color: #0E4891;
+  color: #FFFFFF;
+  box-shadow: 0 3px 0 #093268, 0 4px 10px rgba(14, 72, 145, 0.16);
+  overflow: hidden;
+  flex-shrink: 0;
+  transition: flex-grow 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    width 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    padding 220ms ease,
+    background-color 160ms ease;
+}
+
+.tal-search-box:hover,
+.tal-search-box:focus-within,
+.tal-search-box.is-open {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+  padding: 0 8px 0 12px;
+  background-color: #175BB0;
+}
+
+.tal-search-icon {
+  font-size: 20px;
+  color: #FFFFFF;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.tal-search-input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  color: #FFFFFF;
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 13px;
+  padding: 0 6px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.tal-search-input::placeholder {
+  color: rgba(255, 255, 255, 0.78);
+}
+
+.tal-search-input:focus {
+  outline: none;
+}
+
+.tal-search-box:hover .tal-search-input,
+.tal-search-box:focus-within .tal-search-input,
+.tal-search-box.is-open .tal-search-input {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.tal-search-clear {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 100px;
+  border: none;
+  background: rgba(255, 255, 255, 0.2);
+  color: #FFFFFF;
+  cursor: pointer;
+  flex-shrink: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.tal-search-clear .material-icons {
+  font-size: 14px;
+  color: #FFFFFF;
+}
+
+.tal-search-box.is-open .tal-search-clear,
+.tal-search-box:focus-within .tal-search-clear {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.tal-tool-circle {
+  width: 38px;
+  height: 38px;
+  border-radius: 100px;
+  border: none;
+  background-color: #0E4891;
+  color: #FFFFFF;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  box-shadow: 0 3px 0 #093268, 0 4px 10px rgba(14, 72, 145, 0.16);
+  transition: transform 90ms ease, box-shadow 90ms ease, background-color 150ms ease;
+}
+
+.tal-tool-circle:hover {
+  background-color: #175BB0;
+}
+
+.tal-tool-circle:active {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 #093268;
+}
+
+.tal-tool-circle--orange,
+.tal-tool-circle.is-active {
+  background-color: #FD8710;
+  box-shadow: 0 3px 0 #C86506, 0 4px 10px rgba(14, 72, 145, 0.16);
+}
+
+.tal-tool-circle--orange:hover,
+.tal-tool-circle.is-active:hover {
+  background-color: #ff9429;
+}
+
+.tal-tool-circle--orange:active,
+.tal-tool-circle.is-active:active {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 #C86506;
+}
+
+.tal-tool-circle .material-icons {
+  font-size: 20px;
+  color: #FFFFFF;
+}
+
+/* Drawer compacto de filtros Decanato/Carrera */
+.tal-filters-drawer {
+  display: none;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.tal-filters-drawer.is-open {
+  display: flex;
+}
+
+.tal-filter-pill {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  border-radius: 100px;
+  background-color: #0E4891;
+  box-shadow: 0 3px 0 #093268;
+  overflow: hidden;
+}
+
+.tal-filter-select {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 100%;
+  border: none;
+  background: transparent;
+  color: #FFFFFF;
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 8px 34px 8px 14px;
+  cursor: pointer;
+  text-overflow: ellipsis;
+}
+
+.tal-filter-select:focus {
+  outline: none;
+}
+
+.tal-filter-select option {
+  background: #FFFFFF;
+  color: #0F1E36;
+}
+
+.tal-filter-arrow {
+  position: absolute;
+  right: 10px;
+  font-size: 17px;
+  color: #FFFFFF;
+  pointer-events: none;
+}
+
+/* Lista agrupada con scroll */
+.tal-list-scroll {
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: var(--space-4);
-  padding-right: var(--space-1);
+  gap: 16px;
+  padding-right: 4px;
 }
 
-.talento-group-header {
+.tal-group-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-size: var(--text-xs);
+  margin-bottom: 8px;
+}
+
+.tal-group-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 14px;
+  border-radius: 100px;
+  background-color: #FD8710;
+  color: #FFFFFF;
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 11px;
   font-weight: 700;
-  text-transform: uppercase;
   letter-spacing: 0.04em;
-  color: var(--color-text-muted);
-  margin-bottom: var(--space-2);
+  text-transform: uppercase;
 }
 
-.talento-list-item {
+.tal-group-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 6px;
+  border-radius: 100px;
+  background-color: #EEF3FA;
+  color: #0E4891;
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.tal-group-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.tal-item-btn {
+  display: flex;
+  align-items: center;
+  gap: 11px;
   width: 100%;
+  padding: 10px 16px;
+  border-radius: 28px;
+  border: none;
+  background-color: #0E4891;
+  color: #FFFFFF;
+  text-align: left;
+  cursor: pointer;
+  box-shadow: 0 4px 0 #093268, 0 5px 12px rgba(14, 72, 145, 0.14);
+  transition: transform 90ms ease, box-shadow 90ms ease, background-color 150ms ease;
+}
+
+.tal-item-btn:hover {
+  background-color: #175BB0;
+}
+
+.tal-item-btn:active {
+  transform: translateY(3px);
+  box-shadow: 0 1px 0 #093268;
+}
+
+.tal-item-btn.is-active {
+  background-color: #FD8710;
+  box-shadow: 0 4px 0 #C86506, 0 6px 14px rgba(14, 72, 145, 0.18);
+}
+
+.tal-item-btn.is-active:hover {
+  background-color: #ff9429;
+}
+
+.tal-item-btn.is-active:active {
+  transform: translateY(3px);
+  box-shadow: 0 1px 0 #C86506;
+}
+
+.tal-item-btn .material-icons {
+  font-size: 21px;
+  color: #FFFFFF;
+  flex-shrink: 0;
+}
+
+.tal-item-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.25;
+}
+
+.tal-item-name {
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #FFFFFF;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tal-item-carrera {
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #FD8710;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tal-item-btn.is-active .tal-item-carrera {
+  color: #0E4891;
+}
+
+/* --- Columna Derecha: Perfil del Talento --- */
+.tal-profile-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.tal-profile-topbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--space-2);
-  padding: var(--space-3);
-  border-radius: var(--radius-md);
-  border: 1px solid transparent;
-  text-align: left;
-  transition: background-color var(--dur-micro) var(--ease-out),
-    border-color var(--dur-micro) var(--ease-out);
+  gap: 12px;
 }
 
-.talento-list-item:hover {
-  background-color: var(--color-bg-subtle);
+.tal-profile-type-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 6px 18px;
+  border-radius: 100px;
+  background-color: #FD8710;
+  color: #FFFFFF;
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  box-shadow: 0 4px 10px rgba(200, 101, 6, 0.22);
 }
 
-.talento-list-item.is-selected {
-  background-color: var(--color-brand-soft);
-  border-color: var(--color-brand-primary);
+.tal-profile-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
 }
 
-.talento-item-name {
-  font-size: var(--text-sm);
-  font-weight: 600;
-  color: var(--color-text-primary);
+.tal-profile-circle {
+  width: 42px;
+  height: 42px;
+  border-radius: 100px;
+  border: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #FFFFFF;
+  cursor: pointer;
+  transition: transform 90ms ease, box-shadow 90ms ease, background-color 150ms ease;
 }
 
-.talento-item-sub {
-  font-size: var(--text-xs);
-  color: var(--color-text-muted);
+.tal-profile-circle--blue {
+  background-color: #0E4891;
+  box-shadow: 0 4px 0 #093268, 0 6px 14px rgba(14, 72, 145, 0.16);
 }
 
-.talento-detail-header {
+.tal-profile-circle--blue:hover {
+  background-color: #175BB0;
+}
+
+.tal-profile-circle--blue:active {
+  transform: translateY(3px);
+  box-shadow: 0 1px 0 #093268;
+}
+
+.tal-profile-circle--red {
+  background-color: #D62F32;
+  box-shadow: 0 4px 0 #991B1B, 0 6px 14px rgba(185, 28, 28, 0.16);
+}
+
+.tal-profile-circle--red:hover {
+  background-color: #EF4444;
+}
+
+.tal-profile-circle--red:active {
+  transform: translateY(3px);
+  box-shadow: 0 1px 0 #991B1B;
+}
+
+.tal-profile-circle .material-icons {
+  font-size: 20px;
+  color: #FFFFFF;
+}
+
+.tal-profile-name {
+  margin: 0;
+  font-family: Arial, Helvetica, sans-serif;
+  font-weight: 700;
+  font-size: clamp(26px, 2.8vw, 36px);
+  line-height: 1.15;
+  color: #26344B;
+}
+
+.tal-divider {
+  height: 1px;
+  width: 100%;
+  background-color: var(--border-subtle);
+}
+
+/* Botones circulares de contacto directo */
+.tal-contact-row {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.tal-contact-circle {
+  width: 44px;
+  height: 44px;
+  border-radius: 100px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #FFFFFF;
+  text-decoration: none;
+  transition: transform 90ms ease, box-shadow 90ms ease, filter 150ms ease;
+}
+
+.tal-contact-circle--wa {
+  background-color: #219955;
+  box-shadow: 0 4px 0 #146C39, 0 6px 14px rgba(20, 108, 57, 0.18);
+}
+
+.tal-contact-circle--mail {
+  background-color: #D62F32;
+  box-shadow: 0 4px 0 #991B1B, 0 6px 14px rgba(153, 27, 27, 0.18);
+}
+
+.tal-contact-circle--call {
+  background-color: #0E4891;
+  box-shadow: 0 4px 0 #093268, 0 6px 14px rgba(14, 72, 145, 0.18);
+}
+
+.tal-contact-circle:hover {
+  filter: brightness(1.07);
+}
+
+.tal-contact-circle:active {
+  transform: translateY(3px);
+}
+
+.tal-contact-circle .material-icons {
+  font-size: 21px;
+  color: #FFFFFF;
+}
+
+/* Píldoras blancas flotantes de información */
+.tal-info-flow {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-start;
   align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--space-3);
-  padding-bottom: var(--space-4);
-  border-bottom: 1px solid var(--color-border-default);
+  gap: 16px 18px;
+  width: 100%;
 }
 
-.talento-meta-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
-  gap: var(--space-4);
-  margin: var(--space-4) 0;
-}
-
-.talento-meta-label {
-  display: block;
-  font-size: var(--text-xs);
-  color: var(--color-text-muted);
-  margin-bottom: 0.125rem;
-}
-
-.talento-meta-value {
-  font-size: var(--text-sm);
-  font-weight: 600;
-}
-
-.talento-contact-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  margin: var(--space-4) 0;
-}
-
-.talento-btn-whatsapp {
-  background-color: #16a34a;
-  border-color: #16a34a;
-  color: #ffffff;
-}
-
-.talento-btn-whatsapp:hover {
-  background-color: #15803d;
-}
-
-.talento-btn-gmail {
-  background-color: #ea4335;
-  border-color: #ea4335;
-  color: #ffffff;
-}
-
-.talento-btn-gmail:hover {
-  background-color: #d93025;
-}
-
-.talento-prog-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(14.5rem, 1fr));
-  gap: var(--space-3);
-  margin-top: var(--space-3);
-}
-
-.talento-prog-card {
+.tal-info-item {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
-  padding: 0;
-  overflow: hidden;
-  border: 1px solid var(--color-border-default);
-  border-radius: var(--radius-md);
-  background-color: var(--color-bg-subtle);
-  text-align: left;
+  gap: 6px;
+  flex: 0 1 auto;
+  max-width: 100%;
 }
 
-.talento-prog-card:hover {
-  border-color: var(--color-brand-primary);
+.tal-info-label {
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #4D6280;
+  padding-left: 8px;
 }
 
-.talento-prog-thumb {
-  width: 100%;
-  aspect-ratio: 16 / 9;
-  background-color: var(--color-bg-muted);
-  overflow: hidden;
+.tal-info-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 20px;
+  border-radius: 100px;
+  border: none;
+  background-color: #FFFFFF;
+  color: #0E4891;
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 14px;
+  font-weight: 700;
+  box-shadow: 0 6px 18px rgba(14, 72, 145, 0.10);
 }
 
-.talento-prog-thumb img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
+.tal-info-pill--copy {
+  cursor: pointer;
+  transition: transform 120ms ease, box-shadow 150ms ease, background-color 150ms ease;
 }
 
-.talento-prog-info {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  padding: var(--space-3);
+.tal-info-pill--copy:hover {
+  background-color: #F4F7FC;
+  transform: translateY(-1px);
+  box-shadow: 0 8px 20px rgba(14, 72, 145, 0.14);
 }
 
-.talento-prog-badges {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1);
+.tal-info-pill--copy.is-copied {
+  background-color: #DCFCE7;
+  color: #15803D;
 }
 
-.talento-type-dot-badge {
-  color: var(--type-color, #64748b);
-  border: 1px solid color-mix(in srgb, var(--type-color, #64748b) 35%, transparent);
-  background-color: color-mix(in srgb, var(--type-color, #64748b) 12%, transparent);
+.tal-info-pill .material-icons {
+  font-size: 19px;
+  color: inherit;
 }
 
-@media (max-width: 900px) {
+/* Sección PARTICIPACIÓN */
+.tal-part-title {
+  margin: 0 0 14px;
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #26344B;
+}
+
+.tal-part-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 260px));
+  gap: 20px;
+  align-items: start;
+}
+
+@media (max-width: 920px) {
   .talentos-layout {
     grid-template-columns: 1fr;
   }
-
-  .talentos-master {
-    max-height: 22rem;
+  .tal-master-card {
+    max-height: 24rem;
   }
 }
 

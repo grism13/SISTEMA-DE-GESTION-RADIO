@@ -1402,190 +1402,616 @@ body.is-sidebar-expanded .topbar-title-pill,
 /* ./src/screens/talentos/talentos.css */
 .talentos-layout {
   display: grid;
-  grid-template-columns: minmax(17rem, 22rem) minmax(0, 1fr);
-  gap: var(--space-5);
+  grid-template-columns: minmax(300px, 345px) minmax(0, 1fr);
+  gap: 28px;
   align-items: start;
 }
 
-.talentos-master {
+/* --- Columna Izquierda: Directorio de Talentos --- */
+.tal-master-card {
+  background-color: #FFFFFF;
+  border-radius: 24px;
+  box-shadow: 0 10px 28px rgba(14, 72, 145, 0.12);
+  padding: 18px;
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
-  max-height: calc(100vh - 8rem);
+  gap: 14px;
+  max-height: calc(100vh - 120px);
 }
 
-.talentos-list-scroll {
+.tal-master-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 40px;
+}
+
+.tal-master-title {
+  margin: 0;
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: #26344B;
+  white-space: nowrap;
+  overflow: hidden;
+  transition: opacity 180ms ease, max-width 220ms ease;
+  max-width: 150px;
+}
+
+.tal-master-header.is-search-open .tal-master-title,
+.tal-master-header.is-filters-open .tal-master-title {
+  opacity: 0;
+  max-width: 0;
+  pointer-events: none;
+}
+
+.tal-master-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  justify-content: flex-end;
+  min-width: 0;
+}
+
+/* Lupa expandible dentro del header del directorio */
+.tal-search-box {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  width: 38px;
+  height: 38px;
+  padding: 0 8px;
+  border-radius: 100px;
+  background-color: #0E4891;
+  color: #FFFFFF;
+  box-shadow: 0 3px 0 #093268, 0 4px 10px rgba(14, 72, 145, 0.16);
+  overflow: hidden;
+  flex-shrink: 0;
+  transition: flex-grow 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    width 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    padding 220ms ease,
+    background-color 160ms ease;
+}
+
+.tal-search-box:hover,
+.tal-search-box:focus-within,
+.tal-search-box.is-open {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+  padding: 0 8px 0 12px;
+  background-color: #175BB0;
+}
+
+.tal-search-icon {
+  font-size: 20px;
+  color: #FFFFFF;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.tal-search-input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  color: #FFFFFF;
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 13px;
+  padding: 0 6px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.tal-search-input::placeholder {
+  color: rgba(255, 255, 255, 0.78);
+}
+
+.tal-search-input:focus {
+  outline: none;
+}
+
+.tal-search-box:hover .tal-search-input,
+.tal-search-box:focus-within .tal-search-input,
+.tal-search-box.is-open .tal-search-input {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.tal-search-clear {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 100px;
+  border: none;
+  background: rgba(255, 255, 255, 0.2);
+  color: #FFFFFF;
+  cursor: pointer;
+  flex-shrink: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.tal-search-clear .material-icons {
+  font-size: 14px;
+  color: #FFFFFF;
+}
+
+.tal-search-box.is-open .tal-search-clear,
+.tal-search-box:focus-within .tal-search-clear {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.tal-tool-circle {
+  width: 38px;
+  height: 38px;
+  border-radius: 100px;
+  border: none;
+  background-color: #0E4891;
+  color: #FFFFFF;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  box-shadow: 0 3px 0 #093268, 0 4px 10px rgba(14, 72, 145, 0.16);
+  transition: transform 90ms ease, box-shadow 90ms ease, background-color 150ms ease;
+}
+
+.tal-tool-circle:hover {
+  background-color: #175BB0;
+}
+
+.tal-tool-circle:active {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 #093268;
+}
+
+.tal-tool-circle--orange,
+.tal-tool-circle.is-active {
+  background-color: #FD8710;
+  box-shadow: 0 3px 0 #C86506, 0 4px 10px rgba(14, 72, 145, 0.16);
+}
+
+.tal-tool-circle--orange:hover,
+.tal-tool-circle.is-active:hover {
+  background-color: #ff9429;
+}
+
+.tal-tool-circle--orange:active,
+.tal-tool-circle.is-active:active {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 #C86506;
+}
+
+.tal-tool-circle .material-icons {
+  font-size: 20px;
+  color: #FFFFFF;
+}
+
+/* Drawer compacto de filtros Decanato/Carrera */
+.tal-filters-drawer {
+  display: none;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.tal-filters-drawer.is-open {
+  display: flex;
+}
+
+.tal-filter-pill {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  border-radius: 100px;
+  background-color: #0E4891;
+  box-shadow: 0 3px 0 #093268;
+  overflow: hidden;
+}
+
+.tal-filter-select {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 100%;
+  border: none;
+  background: transparent;
+  color: #FFFFFF;
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 8px 34px 8px 14px;
+  cursor: pointer;
+  text-overflow: ellipsis;
+}
+
+.tal-filter-select:focus {
+  outline: none;
+}
+
+.tal-filter-select option {
+  background: #FFFFFF;
+  color: #0F1E36;
+}
+
+.tal-filter-arrow {
+  position: absolute;
+  right: 10px;
+  font-size: 17px;
+  color: #FFFFFF;
+  pointer-events: none;
+}
+
+/* Lista agrupada con scroll */
+.tal-list-scroll {
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: var(--space-4);
-  padding-right: var(--space-1);
+  gap: 16px;
+  padding-right: 4px;
 }
 
-.talento-group-header {
+.tal-group-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-size: var(--text-xs);
+  margin-bottom: 8px;
+}
+
+.tal-group-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 14px;
+  border-radius: 100px;
+  background-color: #FD8710;
+  color: #FFFFFF;
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 11px;
   font-weight: 700;
-  text-transform: uppercase;
   letter-spacing: 0.04em;
-  color: var(--color-text-muted);
-  margin-bottom: var(--space-2);
+  text-transform: uppercase;
 }
 
-.talento-list-item {
+.tal-group-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 6px;
+  border-radius: 100px;
+  background-color: #EEF3FA;
+  color: #0E4891;
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.tal-group-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.tal-item-btn {
+  display: flex;
+  align-items: center;
+  gap: 11px;
   width: 100%;
+  padding: 10px 16px;
+  border-radius: 28px;
+  border: none;
+  background-color: #0E4891;
+  color: #FFFFFF;
+  text-align: left;
+  cursor: pointer;
+  box-shadow: 0 4px 0 #093268, 0 5px 12px rgba(14, 72, 145, 0.14);
+  transition: transform 90ms ease, box-shadow 90ms ease, background-color 150ms ease;
+}
+
+.tal-item-btn:hover {
+  background-color: #175BB0;
+}
+
+.tal-item-btn:active {
+  transform: translateY(3px);
+  box-shadow: 0 1px 0 #093268;
+}
+
+.tal-item-btn.is-active {
+  background-color: #FD8710;
+  box-shadow: 0 4px 0 #C86506, 0 6px 14px rgba(14, 72, 145, 0.18);
+}
+
+.tal-item-btn.is-active:hover {
+  background-color: #ff9429;
+}
+
+.tal-item-btn.is-active:active {
+  transform: translateY(3px);
+  box-shadow: 0 1px 0 #C86506;
+}
+
+.tal-item-btn .material-icons {
+  font-size: 21px;
+  color: #FFFFFF;
+  flex-shrink: 0;
+}
+
+.tal-item-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.25;
+}
+
+.tal-item-name {
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #FFFFFF;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tal-item-carrera {
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #FD8710;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tal-item-btn.is-active .tal-item-carrera {
+  color: #0E4891;
+}
+
+/* --- Columna Derecha: Perfil del Talento --- */
+.tal-profile-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.tal-profile-topbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--space-2);
-  padding: var(--space-3);
-  border-radius: var(--radius-md);
-  border: 1px solid transparent;
-  text-align: left;
-  transition: background-color var(--dur-micro) var(--ease-out),
-    border-color var(--dur-micro) var(--ease-out);
+  gap: 12px;
 }
 
-.talento-list-item:hover {
-  background-color: var(--color-bg-subtle);
+.tal-profile-type-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 6px 18px;
+  border-radius: 100px;
+  background-color: #FD8710;
+  color: #FFFFFF;
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  box-shadow: 0 4px 10px rgba(200, 101, 6, 0.22);
 }
 
-.talento-list-item.is-selected {
-  background-color: var(--color-brand-soft);
-  border-color: var(--color-brand-primary);
+.tal-profile-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
 }
 
-.talento-item-name {
-  font-size: var(--text-sm);
-  font-weight: 600;
-  color: var(--color-text-primary);
+.tal-profile-circle {
+  width: 42px;
+  height: 42px;
+  border-radius: 100px;
+  border: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #FFFFFF;
+  cursor: pointer;
+  transition: transform 90ms ease, box-shadow 90ms ease, background-color 150ms ease;
 }
 
-.talento-item-sub {
-  font-size: var(--text-xs);
-  color: var(--color-text-muted);
+.tal-profile-circle--blue {
+  background-color: #0E4891;
+  box-shadow: 0 4px 0 #093268, 0 6px 14px rgba(14, 72, 145, 0.16);
 }
 
-.talento-detail-header {
+.tal-profile-circle--blue:hover {
+  background-color: #175BB0;
+}
+
+.tal-profile-circle--blue:active {
+  transform: translateY(3px);
+  box-shadow: 0 1px 0 #093268;
+}
+
+.tal-profile-circle--red {
+  background-color: #D62F32;
+  box-shadow: 0 4px 0 #991B1B, 0 6px 14px rgba(185, 28, 28, 0.16);
+}
+
+.tal-profile-circle--red:hover {
+  background-color: #EF4444;
+}
+
+.tal-profile-circle--red:active {
+  transform: translateY(3px);
+  box-shadow: 0 1px 0 #991B1B;
+}
+
+.tal-profile-circle .material-icons {
+  font-size: 20px;
+  color: #FFFFFF;
+}
+
+.tal-profile-name {
+  margin: 0;
+  font-family: Arial, Helvetica, sans-serif;
+  font-weight: 700;
+  font-size: clamp(26px, 2.8vw, 36px);
+  line-height: 1.15;
+  color: #26344B;
+}
+
+.tal-divider {
+  height: 1px;
+  width: 100%;
+  background-color: var(--border-subtle);
+}
+
+/* Botones circulares de contacto directo */
+.tal-contact-row {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.tal-contact-circle {
+  width: 44px;
+  height: 44px;
+  border-radius: 100px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #FFFFFF;
+  text-decoration: none;
+  transition: transform 90ms ease, box-shadow 90ms ease, filter 150ms ease;
+}
+
+.tal-contact-circle--wa {
+  background-color: #219955;
+  box-shadow: 0 4px 0 #146C39, 0 6px 14px rgba(20, 108, 57, 0.18);
+}
+
+.tal-contact-circle--mail {
+  background-color: #D62F32;
+  box-shadow: 0 4px 0 #991B1B, 0 6px 14px rgba(153, 27, 27, 0.18);
+}
+
+.tal-contact-circle--call {
+  background-color: #0E4891;
+  box-shadow: 0 4px 0 #093268, 0 6px 14px rgba(14, 72, 145, 0.18);
+}
+
+.tal-contact-circle:hover {
+  filter: brightness(1.07);
+}
+
+.tal-contact-circle:active {
+  transform: translateY(3px);
+}
+
+.tal-contact-circle .material-icons {
+  font-size: 21px;
+  color: #FFFFFF;
+}
+
+/* Píldoras blancas flotantes de información */
+.tal-info-flow {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-start;
   align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--space-3);
-  padding-bottom: var(--space-4);
-  border-bottom: 1px solid var(--color-border-default);
+  gap: 16px 18px;
+  width: 100%;
 }
 
-.talento-meta-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
-  gap: var(--space-4);
-  margin: var(--space-4) 0;
-}
-
-.talento-meta-label {
-  display: block;
-  font-size: var(--text-xs);
-  color: var(--color-text-muted);
-  margin-bottom: 0.125rem;
-}
-
-.talento-meta-value {
-  font-size: var(--text-sm);
-  font-weight: 600;
-}
-
-.talento-contact-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  margin: var(--space-4) 0;
-}
-
-.talento-btn-whatsapp {
-  background-color: #16a34a;
-  border-color: #16a34a;
-  color: #ffffff;
-}
-
-.talento-btn-whatsapp:hover {
-  background-color: #15803d;
-}
-
-.talento-btn-gmail {
-  background-color: #ea4335;
-  border-color: #ea4335;
-  color: #ffffff;
-}
-
-.talento-btn-gmail:hover {
-  background-color: #d93025;
-}
-
-.talento-prog-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(14.5rem, 1fr));
-  gap: var(--space-3);
-  margin-top: var(--space-3);
-}
-
-.talento-prog-card {
+.tal-info-item {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
-  padding: 0;
-  overflow: hidden;
-  border: 1px solid var(--color-border-default);
-  border-radius: var(--radius-md);
-  background-color: var(--color-bg-subtle);
-  text-align: left;
+  gap: 6px;
+  flex: 0 1 auto;
+  max-width: 100%;
 }
 
-.talento-prog-card:hover {
-  border-color: var(--color-brand-primary);
+.tal-info-label {
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #4D6280;
+  padding-left: 8px;
 }
 
-.talento-prog-thumb {
-  width: 100%;
-  aspect-ratio: 16 / 9;
-  background-color: var(--color-bg-muted);
-  overflow: hidden;
+.tal-info-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 20px;
+  border-radius: 100px;
+  border: none;
+  background-color: #FFFFFF;
+  color: #0E4891;
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 14px;
+  font-weight: 700;
+  box-shadow: 0 6px 18px rgba(14, 72, 145, 0.10);
 }
 
-.talento-prog-thumb img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
+.tal-info-pill--copy {
+  cursor: pointer;
+  transition: transform 120ms ease, box-shadow 150ms ease, background-color 150ms ease;
 }
 
-.talento-prog-info {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  padding: var(--space-3);
+.tal-info-pill--copy:hover {
+  background-color: #F4F7FC;
+  transform: translateY(-1px);
+  box-shadow: 0 8px 20px rgba(14, 72, 145, 0.14);
 }
 
-.talento-prog-badges {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1);
+.tal-info-pill--copy.is-copied {
+  background-color: #DCFCE7;
+  color: #15803D;
 }
 
-.talento-type-dot-badge {
-  color: var(--type-color, #64748b);
-  border: 1px solid color-mix(in srgb, var(--type-color, #64748b) 35%, transparent);
-  background-color: color-mix(in srgb, var(--type-color, #64748b) 12%, transparent);
+.tal-info-pill .material-icons {
+  font-size: 19px;
+  color: inherit;
 }
 
-@media (max-width: 900px) {
+/* Sección PARTICIPACIÓN */
+.tal-part-title {
+  margin: 0 0 14px;
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #26344B;
+}
+
+.tal-part-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 260px));
+  gap: 20px;
+  align-items: start;
+}
+
+@media (max-width: 920px) {
   .talentos-layout {
     grid-template-columns: 1fr;
   }
-
-  .talentos-master {
-    max-height: 22rem;
+  .tal-master-card {
+    max-height: 24rem;
   }
 }
 
@@ -8137,389 +8563,6 @@ function openTalentoFormModal({ talento = null, onSaved, stacked = false } = {})
 }
 
 
-/* --- src/screens/talentos/talentos.view.js --- */
-
-const TALENTOS_FALLBACK_COVER_URI = resolveCoverUrl('');
-function normalizeWhatsAppDigits(telefono) {
-  const digits = String(telefono || '').replace(/\D/g, '');
-  if (!digits || /^0+$/.test(digits) || digits.length < 10) return '';
-  if (digits.length === 11 && digits.startsWith('0')) {
-    return `58${digits.slice(1)}`;
-  }
-  if (digits.length === 10 && digits.startsWith('4')) {
-    return `58${digits}`;
-  }
-  return digits;
-}
-function buildWhatsAppUrl(telefono, nombre = '') {
-  const digits = normalizeWhatsAppDigits(telefono);
-  if (!digits) return '';
-  const cleanName = String(nombre || '').trim();
-  const message = `Hola ${cleanName}, te escribimos desde el equipo de Unimar Radio Global.`;
-  return `https://wa.me/${digits}?text=${encodeURIComponent(message)}`;
-}
-function buildGmailComposeUrl(correo) {
-  const clean = String(correo || '').trim();
-  if (!clean || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clean)) return '';
-  return `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(clean)}&su=${encodeURIComponent('Unimar Radio Global')}`;
-}
-function buildTelHref(telefono) {
-  const digits = normalizeWhatsAppDigits(telefono);
-  if (!digits) return '';
-  return `tel:+${digits}`;
-}
-
-function renderGroupItems(talentos, selectedId) {
-  return talentos
-    .map((tal) => {
-      const selected = tal.ID_Talento === selectedId ? 'is-selected' : '';
-      const hasEmail = Boolean(String(tal.Correo_Electronico || '').trim());
-      const mailIcon = hasEmail
-        ? '<span title="Tiene correo registrado" aria-label="Con correo" style="font-size:0.8rem;">✉</span>'
-        : '';
-      const sub = tal.Carrera || tal.Tipo_Talento || 'Sin clasificar';
-      return `
-        <li>
-          <button type="button" class="talento-list-item ${selected}" data-select-talento="${escapeHtml(tal.ID_Talento)}">
-            <div>
-              <div class="talento-item-name">${escapeHtml(tal.Nombre_Completo)}</div>
-              <div class="talento-item-sub">${escapeHtml(sub)} · ${tal.programasAsignados.length} prog.</div>
-            </div>
-            ${mailIcon}
-          </button>
-        </li>
-      `;
-    })
-    .join('');
-}
-
-function renderMasterList(talentos, uiState) {
-  const groups = [...TIPOS_TALENTO, 'Sin clasificar'];
-  const groupsHtml = groups
-    .map((tipo) => {
-      const items =
-        tipo === 'Sin clasificar'
-          ? talentos.filter((t) => !TIPOS_TALENTO.includes(String(t.Tipo_Talento || '').trim()))
-          : talentos.filter((t) => String(t.Tipo_Talento || '').trim() === tipo);
-      if (items.length === 0) return '';
-      return `
-        <section>
-          <div class="talento-group-header">
-            <span>${escapeHtml(tipo)}</span>
-            <span class="badge badge--info">${items.length}</span>
-          </div>
-          <ul>${renderGroupItems(items, uiState.selectedId)}</ul>
-        </section>
-      `;
-    })
-    .join('');
-
-  return `
-    <aside class="card talentos-master">
-      <div class="card-header" style="margin-bottom:0;">
-        <h2 class="card-title">Talentos (${talentos.length})</h2>
-        <button type="button" class="btn btn-primary btn-sm" id="btn-new-talento">+ Nuevo</button>
-      </div>
-      <input id="talentos-search" type="search" class="input" placeholder="Buscar por nombre o carrera..." value="${escapeHtml(uiState.search)}" aria-label="Buscar talentos" />
-      <div class="talentos-list-scroll">
-        ${groupsHtml || '<p class="form-hint">No hay talentos que coincidan con la búsqueda.</p>'}
-      </div>
-    </aside>
-  `;
-}
-
-function renderMetaField(label, valueHtml) {
-  return `
-    <div>
-      <span class="talento-meta-label">${escapeHtml(label)}</span>
-      <span class="talento-meta-value">${valueHtml}</span>
-    </div>
-  `;
-}
-
-function renderRoleSpecificFields(talento) {
-  const tipo = String(talento.Tipo_Talento || '').trim();
-  const fields = [];
-  const decanato = String(talento.Decanato || '').trim();
-  const carrera = String(talento.Carrera || '').trim();
-  const areaGrado = String(talento.Area_Grado || '').trim();
-
-  if (tipo === 'Estudiante') {
-    if (decanato) fields.push(renderMetaField('Decanato', escapeHtml(decanato)));
-    if (carrera) fields.push(renderMetaField('Carrera', escapeHtml(carrera)));
-  } else if (tipo === 'Profesor') {
-    if (decanato) fields.push(renderMetaField('Decanato', escapeHtml(decanato)));
-    if (carrera) fields.push(renderMetaField('Carrera', escapeHtml(carrera)));
-    if (areaGrado) fields.push(renderMetaField('Área / Grado', escapeHtml(areaGrado)));
-  } else if (tipo === 'Invitado') {
-    if (areaGrado) fields.push(renderMetaField('Área / Grado', escapeHtml(areaGrado)));
-  } else {
-    if (decanato) fields.push(renderMetaField('Decanato', escapeHtml(decanato)));
-    if (carrera) fields.push(renderMetaField('Carrera', escapeHtml(carrera)));
-    if (areaGrado) fields.push(renderMetaField('Área / Grado', escapeHtml(areaGrado)));
-  }
-  return fields.join('');
-}
-
-function renderContactActions(talento) {
-  const waUrl = buildWhatsAppUrl(talento.Telefono, talento.Nombre_Completo);
-  const gmailUrl = buildGmailComposeUrl(talento.Correo_Electronico);
-  const telHref = buildTelHref(talento.Telefono);
-
-  const buttons = [];
-  if (waUrl) {
-    buttons.push(
-      `<a class="btn btn-sm talento-btn-whatsapp" href="${escapeHtml(waUrl)}" target="_blank" rel="noopener noreferrer">WhatsApp</a>`
-    );
-  }
-  if (gmailUrl) {
-    buttons.push(
-      `<a class="btn btn-sm talento-btn-gmail" href="${escapeHtml(gmailUrl)}" target="_blank" rel="noopener noreferrer">Gmail</a>`
-    );
-  }
-  if (telHref) {
-    buttons.push(
-      `<a class="btn btn-secondary btn-sm" href="${escapeHtml(telHref)}">Llamar</a>`
-    );
-  }
-
-  return buttons.length > 0
-    ? `<div class="talento-contact-actions">${buttons.join('')}</div>`
-    : '';
-}
-
-function renderDetailPanel(talento, totalCount, tiposPrograma = []) {
-  if (!talento) {
-    return `
-      <section class="empty-state">
-        <h3 class="empty-state-title">Selecciona un talento</h3>
-        <p class="empty-state-desc">Elige un registro de la lista izquierda para ver su perfil, contacto y programas asignados.</p>
-      </section>
-    `;
-  }
-
-  const progsHtml =
-    talento.programasAsignados.length > 0
-      ? `<div class="talento-prog-grid">
-          ${talento.programasAsignados
-            .map((prog) => {
-              const coverSrc = resolveCoverUrl(prog);
-              const meta = getProgramVisualMeta(prog, tiposPrograma);
-              return `
-                <button type="button" class="talento-prog-card hover-lift" data-goto-prog="${escapeHtml(prog.ID_Programa)}">
-                  <div class="talento-prog-thumb">
-                    <img src="${escapeHtml(coverSrc)}" alt="Portada de ${escapeHtml(prog.Nombre_Programa)}" loading="lazy" onerror="this.onerror=null;this.src='${TALENTOS_FALLBACK_COVER_URI}'" />
-                  </div>
-                  <div class="talento-prog-info">
-                    <strong style="font-size:var(--text-sm);">${escapeHtml(prog.Nombre_Programa)}</strong>
-                    <div class="talento-prog-badges">
-                      <span class="badge ${getStatusBadgeClass(prog.Estatus)}"><span class="badge-dot"></span>${escapeHtml(prog.Estatus)}</span>
-                      ${
-                        meta.tipo
-                          ? `<span class="badge talento-type-dot-badge" style="--type-color:${escapeHtml(meta.color)};"><span class="badge-dot" style="background:${escapeHtml(meta.color)};"></span>${escapeHtml(meta.tipo)}</span>`
-                          : ''
-                      }
-                    </div>
-                  </div>
-                </button>
-              `;
-            })
-            .join('')}
-        </div>`
-      : '<p class="form-hint" style="margin-top:0.5rem;">Sin programas asignados actualmente.</p>';
-
-  const telText = String(talento.Telefono || '').trim();
-  const telHref = buildTelHref(telText);
-  const emailText = String(talento.Correo_Electronico || '').trim();
-  const tipoLabel = String(talento.Tipo_Talento || '').trim() || 'Sin clasificar';
-
-  const metaItems = [];
-  if (telText) {
-    metaItems.push(
-      renderMetaField(
-        'Teléfono',
-        telHref ? `<a href="${escapeHtml(telHref)}">${escapeHtml(telText)}</a>` : escapeHtml(telText)
-      )
-    );
-  }
-  if (emailText) {
-    metaItems.push(
-      renderMetaField(
-        'Correo Electrónico',
-        `<a href="mailto:${escapeHtml(emailText)}">${escapeHtml(emailText)}</a>`
-      )
-    );
-  }
-  const roleHtml = renderRoleSpecificFields(talento);
-  if (roleHtml) metaItems.push(roleHtml);
-
-  return `
-    <section class="card">
-      <div class="talento-detail-header">
-        <div>
-          <span class="badge badge--info">${escapeHtml(tipoLabel)} · ${escapeHtml(talento.ID_Talento)}</span>
-          <h2 style="font-size:var(--text-xl); margin-top:var(--space-2);">${escapeHtml(talento.Nombre_Completo)}</h2>
-        </div>
-        <div style="display:flex; gap:var(--space-2); flex-wrap:wrap;">
-          <button type="button" class="btn btn-secondary btn-sm" id="btn-tal-prev" ${totalCount < 2 ? 'disabled' : ''} aria-label="Talento anterior">&lt;</button>
-          <button type="button" class="btn btn-secondary btn-sm" id="btn-tal-next" ${totalCount < 2 ? 'disabled' : ''} aria-label="Talento siguiente">&gt;</button>
-          <button type="button" class="btn btn-secondary btn-sm" id="btn-edit-talento">Editar</button>
-          <button type="button" class="btn btn-danger btn-sm" id="btn-delete-talento">Eliminar</button>
-        </div>
-      </div>
-
-      ${renderContactActions(talento)}
-
-      ${metaItems.length > 0 ? `<div class="talento-meta-grid">${metaItems.join('')}</div>` : ''}
-
-      <div style="padding-top:var(--space-4); border-top:1px solid var(--color-border-default);">
-        <h3 style="font-size:var(--text-sm); font-weight:700;">Programas Asignados (${talento.programasAsignados.length})</h3>
-        ${progsHtml}
-      </div>
-    </section>
-  `;
-}
-function renderTalentosView(container, talentos, uiState, tiposPrograma = []) {
-  const selected = talentos.find((t) => t.ID_Talento === uiState.selectedId) || talentos[0] || null;
-  container.innerHTML = `
-    <div class="talentos-layout">
-      ${renderMasterList(talentos, { ...uiState, selectedId: selected?.ID_Talento || null })}
-      <div>${renderDetailPanel(selected, talentos.length, tiposPrograma)}</div>
-    </div>
-  `;
-  return selected;
-}
-
-
-/* --- src/screens/talentos/talentos.logic.js --- */
-
-
-
-
-
-
-const talentosUiState = {
-  search: '',
-  selectedId: null,
-};
-
-function filterTalentos(allTalentos) {
-  const term = talentosUiState.search.trim().toLowerCase();
-  if (!term) return allTalentos;
-  return allTalentos.filter((t) =>
-    [t.Nombre_Completo, t.Tipo_Talento, t.Carrera, t.Decanato, t.ID_Talento]
-      .join(' ')
-      .toLowerCase()
-      .includes(term)
-  );
-}
-
-async function handleDeleteTalento(talento, onDeleted) {
-  if (talento.programasAsignados.length > 0) {
-    const names = talento.programasAsignados.map((p) => p.Nombre_Programa).join(', ');
-    showToast({
-      message: `No se puede eliminar: está asignado a ${names}.`,
-      type: 'warning',
-      duration: 5000,
-    });
-    return;
-  }
-
-  if (!window.confirm(`¿Eliminar al talento "${talento.Nombre_Completo}"?`)) return;
-
-  try {
-    await deleteRecord('TALENTOS', talento.ID_Talento);
-    dispatch({ type: 'DELETE_RECORD', entity: 'TALENTOS', id: talento.ID_Talento, idField: 'ID_Talento' });
-    talentosUiState.selectedId = null;
-    showToast({ message: 'Talento eliminado.', type: 'success' });
-    if (typeof onDeleted === 'function') onDeleted();
-  } catch (err) {
-    showToast({
-      message: err.message || 'No se pudo eliminar el talento.',
-      type: 'error',
-      duration: 5000,
-    });
-  }
-}
-
-function stepSelection(filtered, currentId, delta) {
-  if (filtered.length < 2) return;
-  const idx = filtered.findIndex((t) => t.ID_Talento === currentId);
-  const nextIdx = (idx + delta + filtered.length) % filtered.length;
-  talentosUiState.selectedId = filtered[nextIdx].ID_Talento;
-}
-function mountTalentosScreen(container, state, options = {}) {
-  const focusId = options.talentId ?? options.selectedId ?? state?.selectedId;
-  if (focusId) {
-    talentosUiState.selectedId = focusId;
-  }
-
-  const paint = () => {
-    const currentState = getState();
-    const tiposPrograma =
-      currentState?.data?.CONFIG_TIPOS_PROGRAMA || currentState?.data?.tiposPrograma || [];
-    const filtered = filterTalentos(selectTalentosEnriquecidos(currentState));
-    const selected = renderTalentosView(container, filtered, talentosUiState, tiposPrograma);
-    if (selected) talentosUiState.selectedId = selected.ID_Talento;
-
-    const searchInput = container.querySelector('#talentos-search');
-    searchInput?.addEventListener('input', (e) => {
-      talentosUiState.search = e.target.value;
-      const pos = e.target.selectionStart;
-      paint();
-      const nextInput = container.querySelector('#talentos-search');
-      if (nextInput) {
-        nextInput.focus();
-        nextInput.setSelectionRange(pos, pos);
-      }
-    });
-
-    container.querySelectorAll('[data-select-talento]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        talentosUiState.selectedId = btn.dataset.selectTalento;
-        paint();
-      });
-    });
-
-    container.querySelectorAll('[data-goto-prog]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const id = btn.dataset.gotoProg;
-        navigate('programas', { programId: id, selectedId: id, focusContainer: true });
-      });
-    });
-
-    container.querySelector('#btn-new-talento')?.addEventListener('click', () => {
-      openTalentoFormModal({
-        onSaved: (created) => {
-          talentosUiState.selectedId = created.ID_Talento;
-          paint();
-        },
-      });
-    });
-
-    if (selected) {
-      container.querySelector('#btn-edit-talento')?.addEventListener('click', () => {
-        openTalentoFormModal({ talento: selected, onSaved: paint });
-      });
-      container.querySelector('#btn-delete-talento')?.addEventListener('click', () =>
-        handleDeleteTalento(selected, paint)
-      );
-      container.querySelector('#btn-tal-prev')?.addEventListener('click', () => {
-        stepSelection(filtered, selected.ID_Talento, -1);
-        paint();
-      });
-      container.querySelector('#btn-tal-next')?.addEventListener('click', () => {
-        stepSelection(filtered, selected.ID_Talento, 1);
-        paint();
-      });
-    }
-  };
-
-  paint();
-  return null;
-}
-
-
 /* --- src/screens/programas/programas.view.js --- */
 const FALLBACK_COVER_URI = resolveCoverUrl('');
 function progGetPlaceholderUri() {
@@ -8608,7 +8651,6 @@ function progGetStatusPillMeta(estatus) {
     label: String(estatus || 'SIN ESTATUS').trim().toUpperCase(),
   };
 }
-
 function renderProgramaCard(prog, tiposPrograma = [], categoriasPrograma = []) {
   const locutores = Array.isArray(prog.locutores) ? prog.locutores : [];
   const locutoresText = locutores.length
@@ -9532,7 +9574,6 @@ function progModFindHorarioCollisions(horariosDraft, currentProgId, state) {
   }
   return collisions;
 }
-
 function openProgramaFormModal(prog = null, onCompleted) {
   const state = getState();
   const isEdit = Boolean(prog?.ID_Programa);
@@ -10077,7 +10118,6 @@ function openProgramaFormModal(prog = null, onCompleted) {
     },
   });
 }
-
 async function handleDeletePrograma(prog, onDone) {
   if (!window.confirm(`¿Eliminar "${prog.Nombre_Programa}" y sus horarios asociados?`)) return;
   try {
@@ -10240,6 +10280,736 @@ function mountProgramasScreen(container, state, options = {}) {
         });
       });
     }
+  };
+
+  paint();
+  return null;
+}
+
+
+/* --- src/screens/talentos/talentos.view.js --- */
+
+
+const TAL_GROUP_ORDER = ['Estudiante', 'Profesor', 'Invitado'];
+
+const TAL_WHATSAPP_SVG =
+  '<svg width="21" height="21" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12.03 2a9.93 9.93 0 0 0-8.57 14.95L2 22l5.2-1.36A9.93 9.93 0 1 0 12.03 2Zm5.78 14.07c-.24.68-1.4 1.3-1.94 1.38-.5.08-1.13.11-1.83-.11-.42-.13-.96-.31-1.66-.61-2.92-1.26-4.82-4.22-4.96-4.42-.15-.2-1.18-1.57-1.18-3 0-1.43.75-2.13 1.02-2.42.27-.29.59-.36.79-.36h.57c.18 0 .43-.07.67.51.24.59.82 2 .89 2.15.07.15.12.32.02.52-.1.2-.15.32-.3.5-.15.17-.31.38-.45.51-.15.15-.3.31-.13.61.17.3.76 1.25 1.63 2.02 1.12 1 2.06 1.31 2.36 1.46.3.15.47.13.64-.08.17-.2.74-.86.94-1.16.2-.3.4-.25.67-.15.27.1 1.72.81 2.02.96.3.15.5.22.57.34.07.13.07.73-.17 1.41Z"/></svg>';
+function normalizeWhatsAppDigits(telefono) {
+  const digits = String(telefono || '').replace(/\D/g, '');
+  if (!digits || /^0+$/.test(digits) || digits.length < 10) return '';
+  if (digits.length === 11 && digits.startsWith('0')) {
+    return `58${digits.slice(1)}`;
+  }
+  if (digits.length === 10 && digits.startsWith('4')) {
+    return `58${digits}`;
+  }
+  return digits;
+}
+function buildWhatsAppUrl(telefono, nombre = '') {
+  const digits = normalizeWhatsAppDigits(telefono);
+  if (!digits) return '';
+  const cleanName = String(nombre || '').trim();
+  const message = `Hola ${cleanName}, te escribimos desde el equipo de Unimar Radio Global.`;
+  return `https://wa.me/${digits}?text=${encodeURIComponent(message)}`;
+}
+function buildGmailComposeUrl(correo) {
+  const clean = String(correo || '').trim();
+  if (!clean || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clean)) return '';
+  return `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(clean)}&su=${encodeURIComponent('Unimar Radio Global')}`;
+}
+function buildTelHref(telefono) {
+  const digits = normalizeWhatsAppDigits(telefono);
+  if (!digits) return '';
+  return `tel:+${digits}`;
+}
+function talGetOrderedFirstId(talentos = []) {
+  for (const tipo of TAL_GROUP_ORDER) {
+    const match = talentos.find(
+      (t) => normalizeTextKey(t?.Tipo_Talento) === normalizeTextKey(tipo)
+    );
+    if (match) return match.ID_Talento;
+  }
+  return talentos[0]?.ID_Talento || null;
+}
+
+function talRenderGroupItems(items, selectedId) {
+  return items
+    .map((tal) => {
+      const isActive = tal.ID_Talento === selectedId;
+      const isInvitado = normalizeTextKey(tal.Tipo_Talento) === 'invitado';
+      const carrera = String(tal.Carrera || '').trim();
+      const showCarrera = !isInvitado && Boolean(carrera);
+
+      return `
+        <li>
+          <button
+            type="button"
+            class="tal-item-btn ${isActive ? 'is-active' : ''}"
+            data-select-talento="${escapeHtml(tal.ID_Talento)}"
+          >
+            <span class="material-icons" aria-hidden="true">record_voice_over</span>
+            <span class="tal-item-text">
+              <span class="tal-item-name">${escapeHtml(tal.Nombre_Completo)}</span>
+              ${showCarrera ? `<span class="tal-item-carrera">${escapeHtml(carrera)}</span>` : ''}
+            </span>
+          </button>
+        </li>
+      `;
+    })
+    .join('');
+}
+function talRenderListGroups(talentos = [], selectedId = null) {
+  const groups = [...TAL_GROUP_ORDER, 'Otros'];
+  const html = groups
+    .map((tipo) => {
+      const items =
+        tipo === 'Otros'
+          ? talentos.filter(
+              (t) =>
+                !TAL_GROUP_ORDER.some(
+                  (g) => normalizeTextKey(g) === normalizeTextKey(t?.Tipo_Talento)
+                )
+            )
+          : talentos.filter(
+              (t) => normalizeTextKey(t?.Tipo_Talento) === normalizeTextKey(tipo)
+            );
+      if (items.length === 0) return '';
+      return `
+        <section>
+          <div class="tal-group-header">
+            <span class="tal-group-pill">${escapeHtml(tipo.toUpperCase())}</span>
+            <span class="tal-group-count">${items.length}</span>
+          </div>
+          <ul class="tal-group-list">${talRenderGroupItems(items, selectedId)}</ul>
+        </section>
+      `;
+    })
+    .join('');
+
+  return html || '<p class="form-hint" style="text-align:center;">No hay talentos que coincidan con el filtro.</p>';
+}
+
+function talRenderMasterPanel(talentos, uiState, decanatosList, carrerasList) {
+  const isSearchOpen = Boolean(String(uiState.search || '').trim());
+  const isFiltersOpen = Boolean(uiState.filtersOpen);
+  const headerClasses = [
+    'tal-master-header',
+    isSearchOpen ? 'is-search-open' : '',
+    isFiltersOpen ? 'is-filters-open' : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+
+  const decOpts = [
+    '<option value="">Todos los decanatos</option>',
+    ...decanatosList.map(
+      (d) =>
+        `<option value="${escapeHtml(d)}" ${uiState.decanatoFilter === d ? 'selected' : ''}>${escapeHtml(d)}</option>`
+    ),
+  ].join('');
+
+  const carOpts = [
+    '<option value="">Todas las carreras</option>',
+    ...carrerasList.map(
+      (c) =>
+        `<option value="${escapeHtml(c)}" ${uiState.carreraFilter === c ? 'selected' : ''}>${escapeHtml(c)}</option>`
+    ),
+  ].join('');
+
+  return `
+    <aside class="tal-master-card">
+      <div class="${headerClasses}" id="tal-master-header">
+        <h2 class="tal-master-title">TALENTOS</h2>
+        <div class="tal-master-tools">
+          <div class="tal-search-box ${isSearchOpen ? 'is-open' : ''}" id="tal-search-box">
+            <span class="material-icons tal-search-icon" id="tal-search-icon" aria-hidden="true">search</span>
+            <input
+              id="talentos-search"
+              type="text"
+              class="tal-search-input"
+              placeholder="Buscar talento..."
+              value="${escapeHtml(uiState.search || '')}"
+              aria-label="Buscar talentos"
+              autocomplete="off"
+            />
+            <button type="button" class="tal-search-clear" id="tal-search-clear" aria-label="Limpiar búsqueda">
+              <span class="material-icons" aria-hidden="true">close</span>
+            </button>
+          </div>
+
+          <button
+            type="button"
+            class="tal-tool-circle ${isFiltersOpen ? 'is-active' : ''}"
+            id="tal-filter-toggle"
+            title="${isFiltersOpen ? 'Ocultar y limpiar filtros' : 'Filtrar por decanato o carrera'}"
+            aria-label="Filtrar talentos"
+          >
+            <span class="material-icons" aria-hidden="true">filter_list</span>
+          </button>
+
+          <button
+            type="button"
+            class="tal-tool-circle tal-tool-circle--orange"
+            id="btn-new-talento"
+            title="Nuevo talento"
+            aria-label="Nuevo talento"
+          >
+            <span class="material-icons" aria-hidden="true">add</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="tal-filters-drawer ${isFiltersOpen ? 'is-open' : ''}" id="tal-filters-drawer">
+        <div class="tal-filter-pill">
+          <select id="tal-decanato-filter" class="tal-filter-select" aria-label="Filtrar por decanato">
+            ${decOpts}
+          </select>
+          <span class="material-icons tal-filter-arrow" aria-hidden="true">expand_circle_down</span>
+        </div>
+        <div class="tal-filter-pill">
+          <select id="tal-carrera-filter" class="tal-filter-select" aria-label="Filtrar por carrera">
+            ${carOpts}
+          </select>
+          <span class="material-icons tal-filter-arrow" aria-hidden="true">expand_circle_down</span>
+        </div>
+      </div>
+
+      <div class="tal-list-scroll" id="tal-list-scroll">
+        ${talRenderListGroups(talentos, uiState.selectedId)}
+      </div>
+    </aside>
+  `;
+}
+
+function talRenderProfilePanel(talento, tiposPrograma = [], categoriasPrograma = [], enrichedProgsMap = new Map()) {
+  if (!talento) {
+    return `
+      <section class="empty-state">
+        <h3 class="empty-state-title">Selecciona un talento</h3>
+        <p class="empty-state-desc">Elige un registro del directorio izquierdo para ver su perfil, contacto y participación.</p>
+      </section>
+    `;
+  }
+
+  const tipoLabel = String(talento.Tipo_Talento || 'Talento').trim().toUpperCase();
+  const isInvitado = normalizeTextKey(talento.Tipo_Talento) === 'invitado';
+
+  const telText = String(talento.Telefono || '').trim();
+  const emailText = String(talento.Correo_Electronico || '').trim();
+  const areaGrado = String(talento.Area_Grado || '').trim();
+  const decanato = String(talento.Decanato || '').trim();
+  const carrera = String(talento.Carrera || '').trim();
+
+  const waUrl = buildWhatsAppUrl(telText, talento.Nombre_Completo);
+  const telHref = buildTelHref(telText);
+  const mailHref = emailText ? `mailto:${emailText}` : '';
+
+  const contactBtns = [];
+  if (waUrl) {
+    contactBtns.push(`
+      <a class="tal-contact-circle tal-contact-circle--wa" href="${escapeHtml(waUrl)}" target="_blank" rel="noopener noreferrer" title="Enviar WhatsApp" aria-label="Enviar WhatsApp">
+        ${TAL_WHATSAPP_SVG}
+      </a>
+    `);
+  }
+  if (mailHref) {
+    contactBtns.push(`
+      <a class="tal-contact-circle tal-contact-circle--mail" href="${escapeHtml(mailHref)}" title="Enviar correo" aria-label="Enviar correo">
+        <span class="material-icons" aria-hidden="true">mail</span>
+      </a>
+    `);
+  }
+  if (telHref) {
+    contactBtns.push(`
+      <a class="tal-contact-circle tal-contact-circle--call" href="${escapeHtml(telHref)}" title="Llamar" aria-label="Llamar">
+        <span class="material-icons" aria-hidden="true">call</span>
+      </a>
+    `);
+  }
+
+  const infoBlocks = [];
+  if (telText) {
+    infoBlocks.push(`
+      <div class="tal-info-item">
+        <span class="tal-info-label">TELÉFONO</span>
+        <button type="button" class="tal-info-pill tal-info-pill--copy" data-copy-value="${escapeHtml(telText)}" title="Clic para copiar teléfono">
+          <span class="material-icons" aria-hidden="true">call</span>
+          <span class="tal-copy-text">${escapeHtml(telText)}</span>
+        </button>
+      </div>
+    `);
+  }
+  if (emailText) {
+    infoBlocks.push(`
+      <div class="tal-info-item">
+        <span class="tal-info-label">CORREO</span>
+        <button type="button" class="tal-info-pill tal-info-pill--copy" data-copy-value="${escapeHtml(emailText)}" title="Clic para copiar correo">
+          <span class="material-icons" aria-hidden="true">mail</span>
+          <span class="tal-copy-text">${escapeHtml(emailText)}</span>
+        </button>
+      </div>
+    `);
+  }
+  if (areaGrado) {
+    infoBlocks.push(`
+      <div class="tal-info-item">
+        <span class="tal-info-label">ÁREA / GRADO</span>
+        <div class="tal-info-pill">
+          <span class="material-icons" aria-hidden="true">workspace_premium</span>
+          <span>${escapeHtml(areaGrado)}</span>
+        </div>
+      </div>
+    `);
+  }
+  if (!isInvitado && decanato) {
+    infoBlocks.push(`
+      <div class="tal-info-item">
+        <span class="tal-info-label">DECANATO</span>
+        <div class="tal-info-pill">
+          <span class="material-icons" aria-hidden="true">account_balance</span>
+          <span>${escapeHtml(decanato)}</span>
+        </div>
+      </div>
+    `);
+  }
+  if (!isInvitado && carrera) {
+    infoBlocks.push(`
+      <div class="tal-info-item">
+        <span class="tal-info-label">CARRERA</span>
+        <div class="tal-info-pill">
+          <span class="material-icons" aria-hidden="true">school</span>
+          <span>${escapeHtml(carrera)}</span>
+        </div>
+      </div>
+    `);
+  }
+
+  const assignedProgs = (talento.programasAsignados || []).map(
+    (p) => enrichedProgsMap.get(p.ID_Programa) || p
+  );
+
+  const participationHtml =
+    assignedProgs.length > 0
+      ? `<div class="tal-part-grid">${assignedProgs
+          .map((p) => renderProgramaCard(p, tiposPrograma, categoriasPrograma))
+          .join('')}</div>`
+      : '<p class="form-hint">Este talento aún no tiene programas asignados.</p>';
+
+  return `
+    <section class="tal-profile-wrap">
+      <div class="tal-profile-topbar">
+        <span class="tal-profile-type-pill">${escapeHtml(tipoLabel)}</span>
+        <div class="tal-profile-actions">
+          <button type="button" class="tal-profile-circle tal-profile-circle--blue" id="btn-edit-talento" title="Editar talento" aria-label="Editar talento">
+            <span class="material-icons" aria-hidden="true">edit</span>
+          </button>
+          <button type="button" class="tal-profile-circle tal-profile-circle--red" id="btn-delete-talento" title="Eliminar talento" aria-label="Eliminar talento">
+            <span class="material-icons" aria-hidden="true">delete</span>
+          </button>
+        </div>
+      </div>
+
+      <h2 class="tal-profile-name">${escapeHtml(talento.Nombre_Completo)}</h2>
+      <div class="tal-divider"></div>
+
+      ${contactBtns.length > 0 ? `<div class="tal-contact-row">${contactBtns.join('')}</div>` : ''}
+
+      ${infoBlocks.length > 0 ? `<div class="tal-info-flow">${infoBlocks.join('')}</div>` : ''}
+
+      <div class="tal-divider"></div>
+
+      <div>
+        <h3 class="tal-part-title">PARTICIPACIÓN</h3>
+        ${participationHtml}
+      </div>
+    </section>
+  `;
+}
+function renderTalentosView(
+  container,
+  {
+    filteredTalentos,
+    selectedTalento,
+    uiState,
+    decanatosList,
+    carrerasList,
+    tiposPrograma,
+    categoriasPrograma,
+    enrichedProgsMap,
+  }
+) {
+  container.innerHTML = `
+    <div class="talentos-layout">
+      ${talRenderMasterPanel(filteredTalentos, uiState, decanatosList, carrerasList)}
+      <div id="tal-profile-region">
+        ${talRenderProfilePanel(selectedTalento, tiposPrograma, categoriasPrograma, enrichedProgsMap)}
+      </div>
+    </div>
+  `;
+}
+
+
+/* --- src/screens/talentos/talentos.logic.js --- */
+
+
+
+
+
+
+
+
+
+const TAL_UI_STATE = {
+  search: '',
+  filtersOpen: false,
+  decanatoFilter: '',
+  carreraFilter: '',
+  selectedId: null,
+};
+
+function talBuildAcademicMaps(catalogo = [], talentos = []) {
+  const decSet = new Set();
+  const carrerasByDec = new Map();
+  const decByCarrera = new Map();
+
+  const addPair = (rawDec, rawCar) => {
+    const dec = String(rawDec || '').trim();
+    const car = String(rawCar || '').trim();
+    if (dec) {
+      decSet.add(dec);
+      if (!carrerasByDec.has(dec)) carrerasByDec.set(dec, new Set());
+      if (car) carrerasByDec.get(dec).add(car);
+    }
+    if (car && dec && !decByCarrera.has(normalizeTextKey(car))) {
+      decByCarrera.set(normalizeTextKey(car), dec);
+    }
+  };
+
+  for (const row of catalogo || []) addPair(row?.Decanato, row?.Carrera);
+  for (const t of talentos || []) addPair(t?.Decanato, t?.Carrera);
+
+  const allDecanatos = Array.from(decSet).sort((a, b) => a.localeCompare(b, 'es'));
+  const allCarrerasSet = new Set();
+  for (const set of carrerasByDec.values()) {
+    for (const c of set) allCarrerasSet.add(c);
+  }
+  for (const t of talentos || []) {
+    const car = String(t?.Carrera || '').trim();
+    if (car) allCarrerasSet.add(car);
+  }
+
+  return {
+    allDecanatos,
+    allCarreras: Array.from(allCarrerasSet).sort((a, b) => a.localeCompare(b, 'es')),
+    carrerasByDec,
+    decByCarrera,
+  };
+}
+
+function talFilterList(allTalentos) {
+  const term = normalizeTextKey(TAL_UI_STATE.search);
+  const decNorm = normalizeTextKey(TAL_UI_STATE.decanatoFilter);
+  const carNorm = normalizeTextKey(TAL_UI_STATE.carreraFilter);
+
+  return allTalentos.filter((t) => {
+    if (decNorm && normalizeTextKey(t.Decanato) !== decNorm) return false;
+    if (carNorm && normalizeTextKey(t.Carrera) !== carNorm) return false;
+    if (!term) return true;
+    const hay = normalizeTextKey(
+      `${t.Nombre_Completo} ${t.Tipo_Talento} ${t.Carrera} ${t.Decanato} ${t.ID_Talento}`
+    );
+    return hay.includes(term);
+  });
+}
+
+async function talCopyToClipboard(text) {
+  if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+    await navigator.clipboard.writeText(text);
+    return;
+  }
+  const ta = document.createElement('textarea');
+  ta.value = text;
+  ta.style.position = 'fixed';
+  ta.style.opacity = '0';
+  document.body.appendChild(ta);
+  ta.select();
+  document.execCommand('copy');
+  ta.remove();
+}
+
+function talAttachCoverFallbacks(root) {
+  if (!root || typeof root.querySelectorAll !== 'function') return;
+  const fallbackSrc = progGetPlaceholderUri();
+  root
+    .querySelectorAll('img[data-cover-file-id], img[data-cover-path], img[data-cover-needs-fallback="1"]')
+    .forEach((img) => {
+      const handleFallback = async () => {
+        if (img.dataset.coverTriedBase64 === '1') {
+          if (img.getAttribute('src') !== fallbackSrc) img.src = fallbackSrc;
+          return;
+        }
+        img.dataset.coverTriedBase64 = '1';
+        const fileId = img.dataset.coverFileId || '';
+        const path = img.dataset.coverPath || '';
+        if (!fileId && !path) {
+          if (img.getAttribute('src') !== fallbackSrc) img.src = fallbackSrc;
+          return;
+        }
+        try {
+          const res = await getCoverBase64({ fileId, path });
+          img.src = res?.dataUrl || fallbackSrc;
+        } catch {
+          img.src = fallbackSrc;
+        }
+      };
+
+      img.addEventListener('error', handleFallback);
+      if (
+        img.dataset.coverNeedsFallback === '1' ||
+        (img.complete && img.naturalWidth === 0)
+      ) {
+        handleFallback();
+      }
+    });
+}
+
+async function talHandleDelete(talento, onDeleted) {
+  if (talento.programasAsignados.length > 0) {
+    const names = talento.programasAsignados.map((p) => p.Nombre_Programa).join(', ');
+    showToast({
+      message: `No se puede eliminar: está asignado a ${names}.`,
+      type: 'warning',
+      duration: 5000,
+    });
+    return;
+  }
+
+  if (!window.confirm(`¿Eliminar al talento "${talento.Nombre_Completo}"?`)) return;
+
+  try {
+    await deleteRecord('TALENTOS', talento.ID_Talento);
+    dispatch({
+      type: 'DELETE_RECORD',
+      entity: 'TALENTOS',
+      id: talento.ID_Talento,
+      idField: 'ID_Talento',
+    });
+    TAL_UI_STATE.selectedId = null;
+    showToast({ message: 'Talento eliminado.', type: 'success' });
+    if (typeof onDeleted === 'function') onDeleted();
+  } catch (err) {
+    showToast({
+      message: err.message || 'No se pudo eliminar el talento.',
+      type: 'error',
+      duration: 5000,
+    });
+  }
+}
+function mountTalentosScreen(container, state, options = {}) {
+  const focusId = options.talentId ?? options.selectedId ?? state?.selectedId;
+  if (focusId) {
+    TAL_UI_STATE.selectedId = focusId;
+  }
+
+  const paint = () => {
+    const currentState = getState();
+    const tiposPrograma =
+      currentState?.data?.CONFIG_TIPOS_PROGRAMA || currentState?.data?.tiposPrograma || [];
+    const categoriasPrograma =
+      currentState?.data?.configCategoriasPrograma ||
+      currentState?.data?.CONFIG_CATEGORIAS_PROGRAMA ||
+      [];
+    const allTalentos = selectTalentosEnriquecidos(currentState);
+    const enrichedProgs = selectProgramasEnriquecidos(currentState);
+    const enrichedProgsMap = new Map(enrichedProgs.map((p) => [p.ID_Programa, p]));
+
+    const maps = talBuildAcademicMaps(currentState?.data?.CATALOGO_ACADEMICO, allTalentos);
+    const carrerasList =
+      TAL_UI_STATE.decanatoFilter && maps.carrerasByDec.has(TAL_UI_STATE.decanatoFilter)
+        ? Array.from(maps.carrerasByDec.get(TAL_UI_STATE.decanatoFilter)).sort((a, b) =>
+            a.localeCompare(b, 'es')
+          )
+        : maps.allCarreras;
+
+    if (TAL_UI_STATE.carreraFilter && !carrerasList.includes(TAL_UI_STATE.carreraFilter)) {
+      TAL_UI_STATE.carreraFilter = '';
+    }
+
+    const filteredTalentos = talFilterList(allTalentos);
+    let selectedTalento =
+      allTalentos.find((t) => t.ID_Talento === TAL_UI_STATE.selectedId) || null;
+
+    if (!selectedTalento) {
+      const firstId = talGetOrderedFirstId(
+        filteredTalentos.length > 0 ? filteredTalentos : allTalentos
+      );
+      TAL_UI_STATE.selectedId = firstId;
+      selectedTalento = allTalentos.find((t) => t.ID_Talento === firstId) || null;
+    }
+
+    renderTalentosView(container, {
+      filteredTalentos,
+      selectedTalento,
+      uiState: TAL_UI_STATE,
+      decanatosList: maps.allDecanatos,
+      carrerasList,
+      tiposPrograma,
+      categoriasPrograma,
+      enrichedProgsMap,
+    });
+
+    const listScrollEl = container.querySelector('#tal-list-scroll');
+    const headerEl = container.querySelector('#tal-master-header');
+    const searchBox = container.querySelector('#tal-search-box');
+    const searchInput = container.querySelector('#talentos-search');
+    const searchIcon = container.querySelector('#tal-search-icon');
+    const searchClear = container.querySelector('#tal-search-clear');
+
+    const bindListButtons = (scope) => {
+      scope?.querySelectorAll('[data-select-talento]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          TAL_UI_STATE.selectedId = btn.dataset.selectTalento;
+          paint();
+        });
+      });
+    };
+    bindListButtons(listScrollEl);
+
+    const updateListOnly = () => {
+      if (!listScrollEl) return;
+      const nextFiltered = talFilterList(allTalentos);
+      listScrollEl.innerHTML = talRenderListGroups(nextFiltered, TAL_UI_STATE.selectedId);
+      bindListButtons(listScrollEl);
+    };
+
+    searchIcon?.addEventListener('click', () => {
+      searchInput?.focus();
+    });
+
+    searchInput?.addEventListener('input', (e) => {
+      TAL_UI_STATE.search = e.target.value;
+      const hasText = Boolean(TAL_UI_STATE.search.trim());
+      searchBox?.classList.toggle('is-open', hasText);
+      headerEl?.classList.toggle('is-search-open', hasText);
+      updateListOnly();
+    });
+
+    searchClear?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      TAL_UI_STATE.search = '';
+      if (searchInput) {
+        searchInput.value = '';
+        searchInput.blur();
+      }
+      searchBox?.classList.remove('is-open');
+      headerEl?.classList.remove('is-search-open');
+      updateListOnly();
+    });
+
+    container.querySelector('#tal-filter-toggle')?.addEventListener('click', () => {
+      if (TAL_UI_STATE.filtersOpen) {
+        TAL_UI_STATE.filtersOpen = false;
+        TAL_UI_STATE.decanatoFilter = '';
+        TAL_UI_STATE.carreraFilter = '';
+      } else {
+        TAL_UI_STATE.filtersOpen = true;
+      }
+      paint();
+    });
+
+    container.querySelector('#tal-decanato-filter')?.addEventListener('change', (e) => {
+      TAL_UI_STATE.decanatoFilter = e.target.value;
+      TAL_UI_STATE.carreraFilter = '';
+      paint();
+    });
+
+    container.querySelector('#tal-carrera-filter')?.addEventListener('change', (e) => {
+      const chosenCar = e.target.value;
+      TAL_UI_STATE.carreraFilter = chosenCar;
+      if (chosenCar) {
+        const parentDec = maps.decByCarrera.get(normalizeTextKey(chosenCar));
+        if (parentDec) TAL_UI_STATE.decanatoFilter = parentDec;
+      }
+      paint();
+    });
+
+    container.querySelector('#btn-new-talento')?.addEventListener('click', () => {
+      openTalentoFormModal({
+        onSaved: (savedTal) => {
+          TAL_UI_STATE.selectedId = savedTal.ID_Talento;
+          paint();
+        },
+      });
+    });
+
+    container.querySelector('#btn-edit-talento')?.addEventListener('click', () => {
+      if (selectedTalento) {
+        openTalentoFormModal({
+          talento: selectedTalento,
+          onSaved: (savedTal) => {
+            TAL_UI_STATE.selectedId = savedTal.ID_Talento;
+            paint();
+          },
+        });
+      }
+    });
+
+    container.querySelector('#btn-delete-talento')?.addEventListener('click', () => {
+      if (selectedTalento) talHandleDelete(selectedTalento, paint);
+    });
+
+    // Copy to clipboard pills
+    container.querySelectorAll('[data-copy-value]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const val = btn.dataset.copyValue || '';
+        if (!val) return;
+        try {
+          await talCopyToClipboard(val);
+          const iconEl = btn.querySelector('.material-icons');
+          const textEl = btn.querySelector('.tal-copy-text');
+          const origIcon = iconEl ? iconEl.textContent : '';
+          const origText = textEl ? textEl.textContent : '';
+          btn.classList.add('is-copied');
+          if (iconEl) iconEl.textContent = 'check';
+          if (textEl) textEl.textContent = '¡Copiado!';
+          setTimeout(() => {
+            btn.classList.remove('is-copied');
+            if (iconEl) iconEl.textContent = origIcon;
+            if (textEl) textEl.textContent = origText;
+          }, 1600);
+        } catch {
+          showToast({ message: 'No se pudo copiar al portapapeles.', type: 'warning' });
+        }
+      });
+    });
+
+    // Program cards inside PARTICIPACIÓN
+    const profileRegion = container.querySelector('#tal-profile-region');
+    talAttachCoverFallbacks(profileRegion);
+
+    profileRegion?.querySelectorAll('[data-open-prog]').forEach((card) => {
+      card.addEventListener('click', (e) => {
+        if (e.target.closest('[data-no-open]')) return;
+        const id = card.dataset.openProg;
+        navigate('programas', { programId: id, selectedId: id, focusContainer: true });
+      });
+    });
+
+    profileRegion?.querySelectorAll('[data-edit-prog]').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const target = enrichedProgsMap.get(btn.dataset.editProg);
+        if (target) openProgramaFormModal(target, paint);
+      });
+    });
+
+    profileRegion?.querySelectorAll('[data-del-prog]').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const target = enrichedProgsMap.get(btn.dataset.delProg);
+        if (target) handleDeletePrograma(target, paint);
+      });
+    });
   };
 
   paint();

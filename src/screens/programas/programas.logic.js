@@ -297,7 +297,7 @@ function progModFindHorarioCollisions(horariosDraft, currentProgId, state) {
   return collisions;
 }
 
-function openProgramaFormModal(prog = null, onCompleted) {
+export function openProgramaFormModal(prog = null, onCompleted) {
   const state = getState();
   const isEdit = Boolean(prog?.ID_Programa);
   const allTipos = getTiposProgramaList(state);
@@ -842,7 +842,7 @@ function openProgramaFormModal(prog = null, onCompleted) {
   });
 }
 
-async function handleDeletePrograma(prog, onDone) {
+export async function handleDeletePrograma(prog, onDone) {
   if (!window.confirm(`¿Eliminar "${prog.Nombre_Programa}" y sus horarios asociados?`)) return;
   try {
     await deleteRecord('PROGRAMAS', prog.ID_Programa);

@@ -1,12 +1,10 @@
-import {
-  escapeHtml,
-  getProgramVisualMeta,
-  getStatusBadgeClass,
-  resolveCoverUrl,
-  TIPOS_TALENTO,
-} from '../../core/formatters.js';
+import { escapeHtml, normalizeTextKey } from '../../core/formatters.js';
+import { renderProgramaCard } from '../programas/programas.view.js';
 
-const TALENTOS_FALLBACK_COVER_URI = resolveCoverUrl('');
+const TAL_GROUP_ORDER = ['Estudiante', 'Profesor', 'Invitado'];
+
+const TAL_WHATSAPP_SVG =
+  '<svg width="21" height="21" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12.03 2a9.93 9.93 0 0 0-8.57 14.95L2 22l5.2-1.36A9.93 9.93 0 1 0 12.03 2Zm5.78 14.07c-.24.68-1.4 1.3-1.94 1.38-.5.08-1.13.11-1.83-.11-.42-.13-.96-.31-1.66-.61-2.92-1.26-4.82-4.22-4.96-4.42-.15-.2-1.18-1.57-1.18-3 0-1.43.75-2.13 1.02-2.42.27-.29.59-.36.79-.36h.57c.18 0 .43-.07.67.51.24.59.82 2 .89 2.15.07.15.12.32.02.52-.1.2-.15.32-.3.5-.15.17-.31.38-.45.51-.15.15-.3.31-.13.61.17.3.76 1.25 1.63 2.02 1.12 1 2.06 1.31 2.36 1.46.3.15.47.13.64-.08.17-.2.74-.86.94-1.16.2-.3.4-.25.67-.15.27.1 1.72.81 2.02.96.3.15.5.22.57.34.07.13.07.73-.17 1.41Z"/></svg>';
 
 export function normalizeWhatsAppDigits(telefono) {
   const digits = String(telefono || '').replace(/\D/g, '');
@@ -40,23 +38,36 @@ export function buildTelHref(telefono) {
   return `tel:+${digits}`;
 }
 
-function renderGroupItems(talentos, selectedId) {
-  return talentos
+export function talGetOrderedFirstId(talentos = []) {
+  for (const tipo of TAL_GROUP_ORDER) {
+    const match = talentos.find(
+      (t) => normalizeTextKey(t?.Tipo_Talento) === normalizeTextKey(tipo)
+    );
+    if (match) return match.ID_Talento;
+  }
+  return talentos[0]?.ID_Talento || null;
+}
+
+function talRenderGroupItems(items, selectedId) {
+  return items
     .map((tal) => {
-      const selected = tal.ID_Talento === selectedId ? 'is-selected' : '';
-      const hasEmail = Boolean(String(tal.Correo_Electronico || '').trim());
-      const mailIcon = hasEmail
-        ? '<span title="Tiene correo registrado" aria-label="Con correo" style="font-size:0.8rem;">✉</span>'
-        : '';
-      const sub = tal.Carrera || tal.Tipo_Talento || 'Sin clasificar';
+      const isActive = tal.ID_Talento === selectedId;
+      const isInvitado = normalizeTextKey(tal.Tipo_Talento) === 'invitado';
+      const carrera = String(tal.Carrera || '').trim();
+      const showCarrera = !isInvitado && Boolean(carrera);
+
       return `
         <li>
-          <button type="button" class="talento-list-item ${selected}" data-select-talento="${escapeHtml(tal.ID_Talento)}">
-            <div>
-              <div class="talento-item-name">${escapeHtml(tal.Nombre_Completo)}</div>
-              <div class="talento-item-sub">${escapeHtml(sub)} · ${tal.programasAsignados.length} prog.</div>
-            </div>
-            ${mailIcon}
+          <button
+            type="button"
+            class="tal-item-btn ${isActive ? 'is-active' : ''}"
+            data-select-talento="${escapeHtml(tal.ID_Talento)}"
+          >
+            <span class="material-icons" aria-hidden="true">record_voice_over</span>
+            <span class="tal-item-text">
+              <span class="tal-item-name">${escapeHtml(tal.Nombre_Completo)}</span>
+              ${showCarrera ? `<span class="tal-item-carrera">${escapeHtml(carrera)}</span>` : ''}
+            </span>
           </button>
         </li>
       `;
@@ -64,200 +75,293 @@ function renderGroupItems(talentos, selectedId) {
     .join('');
 }
 
-function renderMasterList(talentos, uiState) {
-  const groups = [...TIPOS_TALENTO, 'Sin clasificar'];
-  const groupsHtml = groups
+export function talRenderListGroups(talentos = [], selectedId = null) {
+  const groups = [...TAL_GROUP_ORDER, 'Otros'];
+  const html = groups
     .map((tipo) => {
       const items =
-        tipo === 'Sin clasificar'
-          ? talentos.filter((t) => !TIPOS_TALENTO.includes(String(t.Tipo_Talento || '').trim()))
-          : talentos.filter((t) => String(t.Tipo_Talento || '').trim() === tipo);
+        tipo === 'Otros'
+          ? talentos.filter(
+              (t) =>
+                !TAL_GROUP_ORDER.some(
+                  (g) => normalizeTextKey(g) === normalizeTextKey(t?.Tipo_Talento)
+                )
+            )
+          : talentos.filter(
+              (t) => normalizeTextKey(t?.Tipo_Talento) === normalizeTextKey(tipo)
+            );
       if (items.length === 0) return '';
       return `
         <section>
-          <div class="talento-group-header">
-            <span>${escapeHtml(tipo)}</span>
-            <span class="badge badge--info">${items.length}</span>
+          <div class="tal-group-header">
+            <span class="tal-group-pill">${escapeHtml(tipo.toUpperCase())}</span>
+            <span class="tal-group-count">${items.length}</span>
           </div>
-          <ul>${renderGroupItems(items, uiState.selectedId)}</ul>
+          <ul class="tal-group-list">${talRenderGroupItems(items, selectedId)}</ul>
         </section>
       `;
     })
     .join('');
 
+  return html || '<p class="form-hint" style="text-align:center;">No hay talentos que coincidan con el filtro.</p>';
+}
+
+function talRenderMasterPanel(talentos, uiState, decanatosList, carrerasList) {
+  const isSearchOpen = Boolean(String(uiState.search || '').trim());
+  const isFiltersOpen = Boolean(uiState.filtersOpen);
+  const headerClasses = [
+    'tal-master-header',
+    isSearchOpen ? 'is-search-open' : '',
+    isFiltersOpen ? 'is-filters-open' : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+
+  const decOpts = [
+    '<option value="">Todos los decanatos</option>',
+    ...decanatosList.map(
+      (d) =>
+        `<option value="${escapeHtml(d)}" ${uiState.decanatoFilter === d ? 'selected' : ''}>${escapeHtml(d)}</option>`
+    ),
+  ].join('');
+
+  const carOpts = [
+    '<option value="">Todas las carreras</option>',
+    ...carrerasList.map(
+      (c) =>
+        `<option value="${escapeHtml(c)}" ${uiState.carreraFilter === c ? 'selected' : ''}>${escapeHtml(c)}</option>`
+    ),
+  ].join('');
+
   return `
-    <aside class="card talentos-master">
-      <div class="card-header" style="margin-bottom:0;">
-        <h2 class="card-title">Talentos (${talentos.length})</h2>
-        <button type="button" class="btn btn-primary btn-sm" id="btn-new-talento">+ Nuevo</button>
+    <aside class="tal-master-card">
+      <div class="${headerClasses}" id="tal-master-header">
+        <h2 class="tal-master-title">TALENTOS</h2>
+        <div class="tal-master-tools">
+          <div class="tal-search-box ${isSearchOpen ? 'is-open' : ''}" id="tal-search-box">
+            <span class="material-icons tal-search-icon" id="tal-search-icon" aria-hidden="true">search</span>
+            <input
+              id="talentos-search"
+              type="text"
+              class="tal-search-input"
+              placeholder="Buscar talento..."
+              value="${escapeHtml(uiState.search || '')}"
+              aria-label="Buscar talentos"
+              autocomplete="off"
+            />
+            <button type="button" class="tal-search-clear" id="tal-search-clear" aria-label="Limpiar búsqueda">
+              <span class="material-icons" aria-hidden="true">close</span>
+            </button>
+          </div>
+
+          <button
+            type="button"
+            class="tal-tool-circle ${isFiltersOpen ? 'is-active' : ''}"
+            id="tal-filter-toggle"
+            title="${isFiltersOpen ? 'Ocultar y limpiar filtros' : 'Filtrar por decanato o carrera'}"
+            aria-label="Filtrar talentos"
+          >
+            <span class="material-icons" aria-hidden="true">filter_list</span>
+          </button>
+
+          <button
+            type="button"
+            class="tal-tool-circle tal-tool-circle--orange"
+            id="btn-new-talento"
+            title="Nuevo talento"
+            aria-label="Nuevo talento"
+          >
+            <span class="material-icons" aria-hidden="true">add</span>
+          </button>
+        </div>
       </div>
-      <input id="talentos-search" type="search" class="input" placeholder="Buscar por nombre o carrera..." value="${escapeHtml(uiState.search)}" aria-label="Buscar talentos" />
-      <div class="talentos-list-scroll">
-        ${groupsHtml || '<p class="form-hint">No hay talentos que coincidan con la búsqueda.</p>'}
+
+      <div class="tal-filters-drawer ${isFiltersOpen ? 'is-open' : ''}" id="tal-filters-drawer">
+        <div class="tal-filter-pill">
+          <select id="tal-decanato-filter" class="tal-filter-select" aria-label="Filtrar por decanato">
+            ${decOpts}
+          </select>
+          <span class="material-icons tal-filter-arrow" aria-hidden="true">expand_circle_down</span>
+        </div>
+        <div class="tal-filter-pill">
+          <select id="tal-carrera-filter" class="tal-filter-select" aria-label="Filtrar por carrera">
+            ${carOpts}
+          </select>
+          <span class="material-icons tal-filter-arrow" aria-hidden="true">expand_circle_down</span>
+        </div>
+      </div>
+
+      <div class="tal-list-scroll" id="tal-list-scroll">
+        ${talRenderListGroups(talentos, uiState.selectedId)}
       </div>
     </aside>
   `;
 }
 
-function renderMetaField(label, valueHtml) {
-  return `
-    <div>
-      <span class="talento-meta-label">${escapeHtml(label)}</span>
-      <span class="talento-meta-value">${valueHtml}</span>
-    </div>
-  `;
-}
-
-function renderRoleSpecificFields(talento) {
-  const tipo = String(talento.Tipo_Talento || '').trim();
-  const fields = [];
-  const decanato = String(talento.Decanato || '').trim();
-  const carrera = String(talento.Carrera || '').trim();
-  const areaGrado = String(talento.Area_Grado || '').trim();
-
-  if (tipo === 'Estudiante') {
-    if (decanato) fields.push(renderMetaField('Decanato', escapeHtml(decanato)));
-    if (carrera) fields.push(renderMetaField('Carrera', escapeHtml(carrera)));
-  } else if (tipo === 'Profesor') {
-    if (decanato) fields.push(renderMetaField('Decanato', escapeHtml(decanato)));
-    if (carrera) fields.push(renderMetaField('Carrera', escapeHtml(carrera)));
-    if (areaGrado) fields.push(renderMetaField('Área / Grado', escapeHtml(areaGrado)));
-  } else if (tipo === 'Invitado') {
-    if (areaGrado) fields.push(renderMetaField('Área / Grado', escapeHtml(areaGrado)));
-  } else {
-    if (decanato) fields.push(renderMetaField('Decanato', escapeHtml(decanato)));
-    if (carrera) fields.push(renderMetaField('Carrera', escapeHtml(carrera)));
-    if (areaGrado) fields.push(renderMetaField('Área / Grado', escapeHtml(areaGrado)));
-  }
-  return fields.join('');
-}
-
-function renderContactActions(talento) {
-  const waUrl = buildWhatsAppUrl(talento.Telefono, talento.Nombre_Completo);
-  const gmailUrl = buildGmailComposeUrl(talento.Correo_Electronico);
-  const telHref = buildTelHref(talento.Telefono);
-
-  const buttons = [];
-  if (waUrl) {
-    buttons.push(
-      `<a class="btn btn-sm talento-btn-whatsapp" href="${escapeHtml(waUrl)}" target="_blank" rel="noopener noreferrer">WhatsApp</a>`
-    );
-  }
-  if (gmailUrl) {
-    buttons.push(
-      `<a class="btn btn-sm talento-btn-gmail" href="${escapeHtml(gmailUrl)}" target="_blank" rel="noopener noreferrer">Gmail</a>`
-    );
-  }
-  if (telHref) {
-    buttons.push(
-      `<a class="btn btn-secondary btn-sm" href="${escapeHtml(telHref)}">Llamar</a>`
-    );
-  }
-
-  return buttons.length > 0
-    ? `<div class="talento-contact-actions">${buttons.join('')}</div>`
-    : '';
-}
-
-function renderDetailPanel(talento, totalCount, tiposPrograma = []) {
+function talRenderProfilePanel(talento, tiposPrograma = [], categoriasPrograma = [], enrichedProgsMap = new Map()) {
   if (!talento) {
     return `
       <section class="empty-state">
         <h3 class="empty-state-title">Selecciona un talento</h3>
-        <p class="empty-state-desc">Elige un registro de la lista izquierda para ver su perfil, contacto y programas asignados.</p>
+        <p class="empty-state-desc">Elige un registro del directorio izquierdo para ver su perfil, contacto y participación.</p>
       </section>
     `;
   }
 
-  const progsHtml =
-    talento.programasAsignados.length > 0
-      ? `<div class="talento-prog-grid">
-          ${talento.programasAsignados
-            .map((prog) => {
-              const coverSrc = resolveCoverUrl(prog);
-              const meta = getProgramVisualMeta(prog, tiposPrograma);
-              return `
-                <button type="button" class="talento-prog-card hover-lift" data-goto-prog="${escapeHtml(prog.ID_Programa)}">
-                  <div class="talento-prog-thumb">
-                    <img src="${escapeHtml(coverSrc)}" alt="Portada de ${escapeHtml(prog.Nombre_Programa)}" loading="lazy" onerror="this.onerror=null;this.src='${TALENTOS_FALLBACK_COVER_URI}'" />
-                  </div>
-                  <div class="talento-prog-info">
-                    <strong style="font-size:var(--text-sm);">${escapeHtml(prog.Nombre_Programa)}</strong>
-                    <div class="talento-prog-badges">
-                      <span class="badge ${getStatusBadgeClass(prog.Estatus)}"><span class="badge-dot"></span>${escapeHtml(prog.Estatus)}</span>
-                      ${
-                        meta.tipo
-                          ? `<span class="badge talento-type-dot-badge" style="--type-color:${escapeHtml(meta.color)};"><span class="badge-dot" style="background:${escapeHtml(meta.color)};"></span>${escapeHtml(meta.tipo)}</span>`
-                          : ''
-                      }
-                    </div>
-                  </div>
-                </button>
-              `;
-            })
-            .join('')}
-        </div>`
-      : '<p class="form-hint" style="margin-top:0.5rem;">Sin programas asignados actualmente.</p>';
+  const tipoLabel = String(talento.Tipo_Talento || 'Talento').trim().toUpperCase();
+  const isInvitado = normalizeTextKey(talento.Tipo_Talento) === 'invitado';
 
   const telText = String(talento.Telefono || '').trim();
-  const telHref = buildTelHref(telText);
   const emailText = String(talento.Correo_Electronico || '').trim();
-  const tipoLabel = String(talento.Tipo_Talento || '').trim() || 'Sin clasificar';
+  const areaGrado = String(talento.Area_Grado || '').trim();
+  const decanato = String(talento.Decanato || '').trim();
+  const carrera = String(talento.Carrera || '').trim();
 
-  const metaItems = [];
+  const waUrl = buildWhatsAppUrl(telText, talento.Nombre_Completo);
+  const telHref = buildTelHref(telText);
+  const mailHref = emailText ? `mailto:${emailText}` : '';
+
+  const contactBtns = [];
+  if (waUrl) {
+    contactBtns.push(`
+      <a class="tal-contact-circle tal-contact-circle--wa" href="${escapeHtml(waUrl)}" target="_blank" rel="noopener noreferrer" title="Enviar WhatsApp" aria-label="Enviar WhatsApp">
+        ${TAL_WHATSAPP_SVG}
+      </a>
+    `);
+  }
+  if (mailHref) {
+    contactBtns.push(`
+      <a class="tal-contact-circle tal-contact-circle--mail" href="${escapeHtml(mailHref)}" title="Enviar correo" aria-label="Enviar correo">
+        <span class="material-icons" aria-hidden="true">mail</span>
+      </a>
+    `);
+  }
+  if (telHref) {
+    contactBtns.push(`
+      <a class="tal-contact-circle tal-contact-circle--call" href="${escapeHtml(telHref)}" title="Llamar" aria-label="Llamar">
+        <span class="material-icons" aria-hidden="true">call</span>
+      </a>
+    `);
+  }
+
+  const infoBlocks = [];
   if (telText) {
-    metaItems.push(
-      renderMetaField(
-        'Teléfono',
-        telHref ? `<a href="${escapeHtml(telHref)}">${escapeHtml(telText)}</a>` : escapeHtml(telText)
-      )
-    );
+    infoBlocks.push(`
+      <div class="tal-info-item">
+        <span class="tal-info-label">TELÉFONO</span>
+        <button type="button" class="tal-info-pill tal-info-pill--copy" data-copy-value="${escapeHtml(telText)}" title="Clic para copiar teléfono">
+          <span class="material-icons" aria-hidden="true">call</span>
+          <span class="tal-copy-text">${escapeHtml(telText)}</span>
+        </button>
+      </div>
+    `);
   }
   if (emailText) {
-    metaItems.push(
-      renderMetaField(
-        'Correo Electrónico',
-        `<a href="mailto:${escapeHtml(emailText)}">${escapeHtml(emailText)}</a>`
-      )
-    );
+    infoBlocks.push(`
+      <div class="tal-info-item">
+        <span class="tal-info-label">CORREO</span>
+        <button type="button" class="tal-info-pill tal-info-pill--copy" data-copy-value="${escapeHtml(emailText)}" title="Clic para copiar correo">
+          <span class="material-icons" aria-hidden="true">mail</span>
+          <span class="tal-copy-text">${escapeHtml(emailText)}</span>
+        </button>
+      </div>
+    `);
   }
-  const roleHtml = renderRoleSpecificFields(talento);
-  if (roleHtml) metaItems.push(roleHtml);
+  if (areaGrado) {
+    infoBlocks.push(`
+      <div class="tal-info-item">
+        <span class="tal-info-label">ÁREA / GRADO</span>
+        <div class="tal-info-pill">
+          <span class="material-icons" aria-hidden="true">workspace_premium</span>
+          <span>${escapeHtml(areaGrado)}</span>
+        </div>
+      </div>
+    `);
+  }
+  if (!isInvitado && decanato) {
+    infoBlocks.push(`
+      <div class="tal-info-item">
+        <span class="tal-info-label">DECANATO</span>
+        <div class="tal-info-pill">
+          <span class="material-icons" aria-hidden="true">account_balance</span>
+          <span>${escapeHtml(decanato)}</span>
+        </div>
+      </div>
+    `);
+  }
+  if (!isInvitado && carrera) {
+    infoBlocks.push(`
+      <div class="tal-info-item">
+        <span class="tal-info-label">CARRERA</span>
+        <div class="tal-info-pill">
+          <span class="material-icons" aria-hidden="true">school</span>
+          <span>${escapeHtml(carrera)}</span>
+        </div>
+      </div>
+    `);
+  }
+
+  const assignedProgs = (talento.programasAsignados || []).map(
+    (p) => enrichedProgsMap.get(p.ID_Programa) || p
+  );
+
+  const participationHtml =
+    assignedProgs.length > 0
+      ? `<div class="tal-part-grid">${assignedProgs
+          .map((p) => renderProgramaCard(p, tiposPrograma, categoriasPrograma))
+          .join('')}</div>`
+      : '<p class="form-hint">Este talento aún no tiene programas asignados.</p>';
 
   return `
-    <section class="card">
-      <div class="talento-detail-header">
-        <div>
-          <span class="badge badge--info">${escapeHtml(tipoLabel)} · ${escapeHtml(talento.ID_Talento)}</span>
-          <h2 style="font-size:var(--text-xl); margin-top:var(--space-2);">${escapeHtml(talento.Nombre_Completo)}</h2>
-        </div>
-        <div style="display:flex; gap:var(--space-2); flex-wrap:wrap;">
-          <button type="button" class="btn btn-secondary btn-sm" id="btn-tal-prev" ${totalCount < 2 ? 'disabled' : ''} aria-label="Talento anterior">&lt;</button>
-          <button type="button" class="btn btn-secondary btn-sm" id="btn-tal-next" ${totalCount < 2 ? 'disabled' : ''} aria-label="Talento siguiente">&gt;</button>
-          <button type="button" class="btn btn-secondary btn-sm" id="btn-edit-talento">Editar</button>
-          <button type="button" class="btn btn-danger btn-sm" id="btn-delete-talento">Eliminar</button>
+    <section class="tal-profile-wrap">
+      <div class="tal-profile-topbar">
+        <span class="tal-profile-type-pill">${escapeHtml(tipoLabel)}</span>
+        <div class="tal-profile-actions">
+          <button type="button" class="tal-profile-circle tal-profile-circle--blue" id="btn-edit-talento" title="Editar talento" aria-label="Editar talento">
+            <span class="material-icons" aria-hidden="true">edit</span>
+          </button>
+          <button type="button" class="tal-profile-circle tal-profile-circle--red" id="btn-delete-talento" title="Eliminar talento" aria-label="Eliminar talento">
+            <span class="material-icons" aria-hidden="true">delete</span>
+          </button>
         </div>
       </div>
 
-      ${renderContactActions(talento)}
+      <h2 class="tal-profile-name">${escapeHtml(talento.Nombre_Completo)}</h2>
+      <div class="tal-divider"></div>
 
-      ${metaItems.length > 0 ? `<div class="talento-meta-grid">${metaItems.join('')}</div>` : ''}
+      ${contactBtns.length > 0 ? `<div class="tal-contact-row">${contactBtns.join('')}</div>` : ''}
 
-      <div style="padding-top:var(--space-4); border-top:1px solid var(--color-border-default);">
-        <h3 style="font-size:var(--text-sm); font-weight:700;">Programas Asignados (${talento.programasAsignados.length})</h3>
-        ${progsHtml}
+      ${infoBlocks.length > 0 ? `<div class="tal-info-flow">${infoBlocks.join('')}</div>` : ''}
+
+      <div class="tal-divider"></div>
+
+      <div>
+        <h3 class="tal-part-title">PARTICIPACIÓN</h3>
+        ${participationHtml}
       </div>
     </section>
   `;
 }
 
-export function renderTalentosView(container, talentos, uiState, tiposPrograma = []) {
-  const selected = talentos.find((t) => t.ID_Talento === uiState.selectedId) || talentos[0] || null;
+export function renderTalentosView(
+  container,
+  {
+    filteredTalentos,
+    selectedTalento,
+    uiState,
+    decanatosList,
+    carrerasList,
+    tiposPrograma,
+    categoriasPrograma,
+    enrichedProgsMap,
+  }
+) {
   container.innerHTML = `
     <div class="talentos-layout">
-      ${renderMasterList(talentos, { ...uiState, selectedId: selected?.ID_Talento || null })}
-      <div>${renderDetailPanel(selected, talentos.length, tiposPrograma)}</div>
+      ${talRenderMasterPanel(filteredTalentos, uiState, decanatosList, carrerasList)}
+      <div id="tal-profile-region">
+        ${talRenderProfilePanel(selectedTalento, tiposPrograma, categoriasPrograma, enrichedProgsMap)}
+      </div>
     </div>
   `;
-  return selected;
 }
